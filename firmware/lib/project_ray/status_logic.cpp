@@ -25,6 +25,9 @@ bool statusLedShouldBeOn(StatusLedState state, uint32_t now_ms) {
   switch (state) {
     case StatusLedState::CALIBRATING:
       return (now_ms % 200u) < 100u;
+    case StatusLedState::BLE_ADVERTISING:
+      return (now_ms % 1000u) < 150u;
+    case StatusLedState::BLE_STREAMING:
     case StatusLedState::READY:
       return true;
     case StatusLedState::ERROR:

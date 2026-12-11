@@ -7,6 +7,8 @@ namespace project_ray {
 enum class StatusLedState {
   CALIBRATING,
   READY,
+  BLE_ADVERTISING,
+  BLE_STREAMING,
   ERROR,
 };
 

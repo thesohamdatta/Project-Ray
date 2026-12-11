@@ -59,9 +59,19 @@ void test_led_patterns_distinguish_calibrating_ready_and_error(void) {
       project_ray::StatusLedState::ERROR, 999));
 }
 
+void test_led_patterns_distinguish_ble_advertising_from_streaming(void) {
+  TEST_ASSERT_TRUE(project_ray::statusLedShouldBeOn(
+      project_ray::StatusLedState::BLE_ADVERTISING, 50));
+  TEST_ASSERT_FALSE(project_ray::statusLedShouldBeOn(
+      project_ray::StatusLedState::BLE_ADVERTISING, 500));
+  TEST_ASSERT_TRUE(project_ray::statusLedShouldBeOn(
+      project_ray::StatusLedState::BLE_STREAMING, 500));
+}
+
 int main(int argc, char** argv) {
   UNITY_BEGIN();
   RUN_TEST(test_button_debouncer_ignores_bounce_and_fires_once_per_press);
   RUN_TEST(test_led_patterns_distinguish_calibrating_ready_and_error);
+  RUN_TEST(test_led_patterns_distinguish_ble_advertising_from_streaming);
   return UNITY_END();
 }
