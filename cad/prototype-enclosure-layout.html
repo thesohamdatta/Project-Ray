@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PROTOTYPE — Sensor Node enclosure layout rules</title>
+<style>
+  body { font-family: system-ui, Segoe UI, sans-serif; margin: 24px auto; max-width: 1180px; color: #111; }
+  h1 { font-weight: 600; margin-bottom: 4px; }
+  .banner { background: #fff4d6; border: 1px solid #e8c766; padding: 8px 12px; border-radius: 8px; margin-bottom: 16px; }
+  .grid { display: grid; grid-template-columns: 360px 1fr; gap: 24px; }
+  .panel { border: 1px solid #e6e6e6; border-radius: 10px; padding: 14px 16px; margin-bottom: 16px; }
+  .panel h2 { font-size: 15px; margin: 0 0 10px; text-transform: uppercase; letter-spacing: .5px; color: #555; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  td { padding: 3px 4px; border-bottom: 1px solid #f1f1f1; }
+  td.v { text-align: right; font-variant-numeric: tabular-nums; }
+  .changed { background: #fff0a8; }
+  .ok { color: #1e7a3a; font-weight: 600; }
+  .bad { color: #b3261e; font-weight: 600; }
+  button { border: 1px solid #111; background: #fff; border-radius: 999px; padding: 6px 12px; margin: 3px; cursor: pointer; font-size: 13px; }
+  button.primary { background: #111; color: #fff; }
+  .tabs button.active { background: #2b5fd9; color: #fff; border-color: #2b5fd9; }
+  .steps button { display: block; width: 100%; text-align: left; border-radius: 8px; }
+  .steps button.done { opacity: .45; }
+  svg { background: #fafafa; border: 1px solid #eee; border-radius: 8px; width: 100%; }
+  .muted { color: #666; font-size: 13px; }
+</style>
+</head>
+<body>
+<div class="banner"><b>PROTOTYPE — throwaway.</b> Not the CAD model. It answers one question, then lives on a prototype branch.</div>
+<h1>Do the enclosure's layout rules hold when the real parts differ from the listings?</h1>
+<p class="muted">The Sensor Node enclosure is laid out front to back: µEC3 (USB‑C on the Front) → Antenna Keep‑out → power perfboard → 3×AA holder.
+Every size below is a listing value until you measure it. Press a "measured" button to change one part and watch the envelope and the rule checks.
+A red rule means that measurement would produce a print that doesn't work.</p>
+
+<div class="grid">
+  <div>
+    <div class="panel"><h2>Rule checks</h2><div id="rules"></div></div>
+    <div class="panel"><h2>Envelope &amp; key positions (mm)</h2><table id="derived"></table></div>
+    <div class="panel"><h2>Measured inputs (mm)</h2><table id="inputs"></table></div>
+  </div>
+  <div>
+    <div class="panel"><h2>Top view (Front on the right) and side view</h2><svg id="top" viewBox="0 0 900 300"></svg><svg id="side" viewBox="0 0 900 170" style="margin-top:8px"></svg></div>
+    <div class="panel"><h2>Free play</h2><div id="actions"></div></div>
+    <div class="panel"><h2>Guided walkthroughs</h2><div class="tabs" id="tabs"></div><p id="scenarioText" class="muted"></p><div class="steps" id="steps"></div></div>
+  </div>
+</div>
+
+<script id="layout-module">
+/* ---------- Pure layout module (no DOM). Liftable into the real code. ---------- */
+(function (root) {
+  const LISTING = {
+    holder: { length: 68, width: 48, height: 18, leadsExit: "back" },
+    uec3: { width: 27, depth: 24, pcb: 1.6, antennaOverhang: 5, moduleLength: 20, moduleWidth: 18, moduleThickness: 3.2,
+            antennaRegion: 6, usbHeight: 3.26, topParts: 2.5, pinsBelowPcb: 8.5 },
+    gy521: { length: 21, width: 16, pcb: 1.6, parts: 1.2, pinsDirection: "down", pinsLength: 8.5 },
+    perfboard: { holesAlongX: 6, holesAlongY: 12, thickness: 1.6, partsHeight: 6.5 },
+  };
+  const RULES = {
+    wall: 2.0, floor: 2.0, lid: 2.0, fit: 0.3, keepoutMetal: 15, keepoutPlastic: 5, wireSolder: 1.5,
+    headroom: 1.0, usbGapToWall: 0.2, usbRecessHeight: 7.5, frontWallAboveRecess: 0.8, wireChannel: 3.0,
+    leadBendGap: 3.0, perfStandoff: 3.0, bulkhead: 2.4, bossRadius: 3.25, designHeight: 24, bedLength: 150,
+    railGap: 1.8,
+  };
+  const PITCH = 2.54;
+
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+
+  function boxDistance(a, b) {
+    const d = (lo1, hi1, lo2, hi2) => Math.max(0, lo2 - hi1, lo1 - hi2);
+    return Math.hypot(d(a.x0, a.x1, b.x0, b.x1), d(a.y0, a.y1, b.y0, b.y1), d(a.z0, a.z1, b.z0, b.z1));
+  }
+
+  function computeLayout(parts, rules) {
+    const r = rules, h = parts.holder, u = parts.uec3, g = parts.gy521, p = parts.perfboard;
+    const channel = h.leadsExit === "back" ? r.wireChannel : 0;
+    const innerWidth = h.width + 2 * r.fit + channel;
+    const yRight = -innerWidth / 2, yLeft = innerWidth / 2;
+    const z0 = r.floor;
+
+    // d = distance back from the Front wall's inner face
+    const uec3Yc = yRight + Math.max(r.fit + u.width / 2, r.keepoutPlastic + u.moduleWidth / 2);
+    const pcbFront = r.usbGapToWall, pcbRear = pcbFront + u.depth;
+    const antennaRoot = pcbRear - (u.antennaRegion - u.antennaOverhang);
+    const antennaTip = pcbRear + u.antennaOverhang;
+    const pcbBottom = z0 + Math.max(u.pinsBelowPcb + r.wireSolder, r.keepoutPlastic + u.moduleThickness);
+    const pcbTop = pcbBottom + u.pcb;
+    const usbCentre = pcbTop + u.usbHeight / 2;
+    const antenna = { x0: antennaRoot, x1: antennaTip, y0: uec3Yc - u.moduleWidth / 2, y1: uec3Yc + u.moduleWidth / 2,
+                      z0: pcbBottom - u.moduleThickness, z1: pcbBottom };
+    const keepout = { x0: antennaRoot, x1: antennaTip + r.keepoutMetal, y0: antenna.y0 - r.keepoutMetal,
+                      y1: antenna.y1 + r.keepoutMetal, z0: antenna.z0 - r.keepoutMetal, z1: antenna.z1 + r.keepoutMetal };
+
+    const gyY0 = uec3Yc + u.width / 2 + r.railGap, gyY1 = gyY0 + g.width;
+    const gyPcbBottom = g.pinsDirection === "down" ? z0 + g.pinsLength + r.wireSolder : z0 + 3;
+    const gyTop = g.pinsDirection === "down" ? gyPcbBottom + g.pcb + g.parts : gyPcbBottom + g.pcb + g.pinsLength + r.wireSolder;
+    const gy = { x0: pcbFront + 1, x1: pcbFront + 1 + g.length, y0: gyY0, y1: gyY1, z0: gyPcbBottom - (g.pinsDirection === "down" ? g.pinsLength : 0), z1: gyTop };
+
+    const perfDepth = p.holesAlongX * PITCH, perfWidth = p.holesAlongY * PITCH;
+    const perfFront = antennaTip + r.keepoutMetal + 1.0;
+    const perf = { x0: perfFront, x1: perfFront + perfDepth, y0: -perfWidth / 2, y1: perfWidth / 2,
+                   z0: z0, z1: z0 + r.perfStandoff + p.thickness + p.partsHeight };
+    const bulkheadFront = perf.x1 + 1.0, bulkheadRear = bulkheadFront + r.bulkhead;
+    const bossY = perfWidth / 2 + 0.5 + r.bossRadius;
+    const bossX = bulkheadFront - 0.85;
+    const holderFront = bulkheadRear + r.fit;
+    const holderRear = holderFront + h.length;
+    const backInner = holderRear + (h.leadsExit === "back" ? r.leadBendGap : r.fit);
+    const length = r.wall + backInner + r.wall;
+    const width = innerWidth + 2 * r.wall;
+
+    const tallest = Math.max(pcbTop + u.usbHeight, pcbTop + u.topParts, gy.z1, perf.z1);
+    const usbRecessTop = usbCentre + r.usbRecessHeight / 2;
+    const minHeight = Math.max(tallest + r.headroom + r.lid, usbRecessTop + r.frontWallAboveRecess + r.lid, z0 + h.height);
+    const height = r.designHeight;  // fixed: a measurement must never silently resize the print
+    const lidUnderside = height - r.lid;
+    const holder = { x0: holderFront, x1: holderRear, y0: yRight + r.fit, y1: yRight + r.fit + h.width, z0: z0, z1: z0 + h.height };
+
+    const violations = [];
+    const metal = { "GY-521": gy, "power perfboard": perf, "3×AA holder": holder,
+                    "lid screw (left)": { x0: bossX - 1.5, x1: bossX + 1.5, y0: bossY - 1.5, y1: bossY + 1.5, z0: z0, z1: height },
+                    "lid screw (right)": { x0: bossX - 1.5, x1: bossX + 1.5, y0: -bossY - 1.5, y1: -bossY + 1.5, z0: z0, z1: height } };
+    for (const [name, b] of Object.entries(metal)) {
+      const overlap = b.x0 < keepout.x1 && b.x1 > keepout.x0 && b.y0 < keepout.y1 && b.y1 > keepout.y0 && b.z0 < keepout.z1 && b.z1 > keepout.z0;
+      if (overlap) violations.push({ rule: "Antenna Keep-out (metal ≥ 15 mm)", detail: `${name} enters the keep-out` });
+    }
+    const plasticGaps = { "floor": antenna.z0 - z0, "right wall": antenna.y0 - yRight, "lid": lidUnderside - antenna.z1 };
+    for (const [name, gap] of Object.entries(plasticGaps)) {
+      if (gap < r.keepoutPlastic - 1e-9) violations.push({ rule: "Antenna plastic clearance (≥ 5 mm)", detail: `${name} is ${gap.toFixed(1)} mm from the antenna` });
+    }
+    if (tallest + r.headroom > lidUnderside + 1e-9) violations.push({ rule: "Height stack", detail: `tallest part ${tallest.toFixed(1)} + headroom > lid underside ${lidUnderside.toFixed(1)}` });
+    if (minHeight > height + 1e-9) violations.push({ rule: "Design height", detail: `rules need ${minHeight.toFixed(2)} mm, design is ${height} mm` });
+    if (z0 + h.height > height + 1e-9) violations.push({ rule: "Holder below the top", detail: `holder top ${(z0 + h.height).toFixed(1)} > tub top ${height}` });
+    if (gy.y1 > yLeft - (channel || 1.0) - 1e-9) violations.push({ rule: "GY-521 beside µEC3", detail: `GY-521 reaches y=${gy.y1.toFixed(1)}, wall/channel at ${(yLeft - (channel || 1.0)).toFixed(1)}` });
+    if (gy.x1 > antennaRoot + 1e-9) violations.push({ rule: "GY-521 ahead of antenna root", detail: `GY-521 rear ${gy.x1.toFixed(1)} > antenna root ${antennaRoot.toFixed(1)}` });
+    if (bossY + r.bossRadius > yLeft - channel + 1e-9 && channel > 0) violations.push({ rule: "Boss clear of wire channel", detail: `boss edge ${(bossY + r.bossRadius).toFixed(2)} > channel ${(yLeft - channel).toFixed(2)}` });
+    if (bossY + r.bossRadius > yLeft + 1e-9) violations.push({ rule: "Boss inside tub", detail: "perfboard too wide for the lid bosses" });
+    if (length > r.bedLength) violations.push({ rule: "Fits the print bed", detail: `${length.toFixed(1)} mm > ${r.bedLength} mm` });
+
+    return {
+      envelope: { length, width, height },
+      positions: { uec3Yc, pcbBottom, usbCentre, antennaRoot, antennaTip, keepoutEnd: keepout.x1, perfFront, bulkheadFront, holderFront, holderRear, lidUnderside, tallest, minHeight },
+      boxes: { antenna, keepout, gy, perf, holder, innerWidth, backInner, bossX, bossY },
+      violations,
+    };
+  }
+
+  function reduce(state, action) {
+    const next = clone(state);
+    const set = (path, value) => { const keys = path.split("."); let o = next.parts; keys.slice(0, -1).forEach(k => o = o[k]); o[keys.at(-1)] = value; };
+    switch (action.type) {
+      case "reset": return { parts: clone(LISTING), rules: clone(RULES), last: "Reset to listing values" };
+      case "measure": set(action.path, action.value); next.last = action.label; return next;
+      case "rule": next.rules[action.key] = action.value; next.last = action.label; return next;
+      default: return next;
+    }
+  }
+
+  const api = { LISTING, RULES, computeLayout, reduce, boxDistance, initial: () => reduce(null, { type: "reset" }) };
+  root.EnclosureLayout = api;
+  if (typeof module !== "undefined") module.exports = api;
+})(typeof window !== "undefined" ? window : globalThis);
+</script>
+
+<script>
+/* ---------- Throwaway page shell ---------- */
+const L = window.EnclosureLayout;
+let state = L.initial();
+let previous = null;
+
+const ACTIONS = [
+  { label: "Measured: holder is 70 × 49 × 19.5", acts: [["holder.length", 70], ["holder.width", 49], ["holder.height", 19.5]] },
+  { label: "Measured: holder is 22.5 mm tall", acts: [["holder.height", 22.5]] },
+  { label: "Holder leads exit at the FRONT", acts: [["holder.leadsExit", "front"]] },
+  { label: "Measured: antenna overhang 7 mm", acts: [["uec3.antennaOverhang", 7]] },
+  { label: "µEC3 header pins trimmed to 3 mm", acts: [["uec3.pinsBelowPcb", 5.5]] },
+  { label: "µEC3 has no headers (wires on pads)", acts: [["uec3.pinsBelowPcb", 0]] },
+  { label: "GY-521 pins point UP", acts: [["gy521.pinsDirection", "up"]] },
+  { label: "Perfboard needs 16 holes wide", acts: [["perfboard.holesAlongY", 16]] },
+];
+const RULE_ACTIONS = [
+  { label: "Try a 22 mm tall tub", key: "designHeight", value: 22 },
+  { label: "Relax keep-out to 10 mm", key: "keepoutMetal", value: 10 },
+];
+const SCENARIOS = [
+  { name: "Listing values", text: "The happy path: every part is the size its listing says. All rules should pass.", steps: [] },
+  { name: "Real holder is bigger", text: "Calipers say the holder is 70 × 49 × 19.5 mm. Watch the envelope grow while every rule still passes.", steps: [0] },
+  { name: "Tall holder", text: "A 22.5 mm holder sticks out of a 24 mm tub only if the floor + holder exceed the top. Watch the 'Holder below the top' rule.", steps: [1] },
+  { name: "Shorter tub", text: "Can we save 2 mm of height? Set a 22 mm tub with untrimmed pins and watch the USB‑C recess and height stack.", steps: ["r0"] },
+  { name: "Trimmed pins", text: "Trim the µEC3 header pins and the 22 mm tub becomes legal — the trade‑off between a lower box and a soldering step.", steps: ["r0", 4] },
+  { name: "GY-521 pins up", text: "If the GY-521 header points up, its soldered wires hit the lid. Watch the height stack.", steps: [6] },
+  { name: "Leads at the front", text: "If the holder's leads leave the front, the wire channel and lead gap disappear and the box gets narrower and shorter.", steps: [2] },
+  { name: "Relaxed keep-out", text: "What 15 mm costs: relax to 10 mm and see how much length it saves (ADR-0003 says don't).", steps: ["r1"] },
+];
+
+function dispatch(action) { previous = state; state = L.reduce(state, action); render(); }
+function applyActionIndex(i) {
+  if (typeof i === "string") { const ra = RULE_ACTIONS[+i.slice(1)]; dispatch({ type: "rule", key: ra.key, value: ra.value, label: ra.label }); return; }
+  const a = ACTIONS[i]; a.acts.forEach(([path, value]) => dispatch({ type: "measure", path, value, label: a.label }));
+}
+
+function render() {
+  const out = L.computeLayout(state.parts, state.rules);
+  const prevOut = previous ? L.computeLayout(previous.parts, previous.rules) : out;
+  const rulesEl = document.getElementById("rules");
+  rulesEl.innerHTML = (out.violations.length === 0 ? `<p class="ok">✓ All layout rules pass</p>` :
+    out.violations.map(v => `<p class="bad">✗ ${v.rule}<br><span class="muted">${v.detail}</span></p>`).join("")) +
+    `<p class="muted">Last change: ${state.last}</p>`;
+  const rows = [
+    ["Length × width × height", `${out.envelope.length.toFixed(1)} × ${out.envelope.width.toFixed(1)} × ${out.envelope.height}`],
+    ["Minimum height the rules need", out.positions.minHeight.toFixed(1)],
+    ["µEC3 PCB bottom (z)", out.positions.pcbBottom.toFixed(1)],
+    ["USB‑C centre (z)", out.positions.usbCentre.toFixed(1)],
+    ["Antenna root → tip (from Front wall)", `${out.positions.antennaRoot.toFixed(1)} → ${out.positions.antennaTip.toFixed(1)}`],
+    ["Keep‑out ends at", out.positions.keepoutEnd.toFixed(1)],
+    ["Perfboard starts at", out.positions.perfFront.toFixed(1)],
+    ["Holder front → rear", `${out.positions.holderFront.toFixed(1)} → ${out.positions.holderRear.toFixed(1)}`],
+    ["Tallest electronics (z)", out.positions.tallest.toFixed(1)],
+    ["Lid underside (z)", out.positions.lidUnderside.toFixed(1)],
+  ];
+  const prevRows = [
+    `${prevOut.envelope.length.toFixed(1)} × ${prevOut.envelope.width.toFixed(1)} × ${prevOut.envelope.height}`,
+  ];
+  document.getElementById("derived").innerHTML = rows.map((r, i) =>
+    `<tr class="${i === 0 && r[1] !== prevRows[0] ? "changed" : ""}"><td>${r[0]}</td><td class="v">${r[1]}</td></tr>`).join("");
+  const inputs = [];
+  for (const [part, values] of Object.entries(state.parts)) for (const [k, v] of Object.entries(values)) {
+    const changed = previous && previous.parts[part][k] !== v;
+    inputs.push(`<tr class="${changed ? "changed" : ""}"><td>${part}.${k}</td><td class="v">${v}</td></tr>`);
+  }
+  inputs.push(`<tr><td>rules.designHeight</td><td class="v">${state.rules.designHeight}</td></tr><tr><td>rules.keepoutMetal</td><td class="v">${state.rules.keepoutMetal}</td></tr>`);
+  document.getElementById("inputs").innerHTML = inputs.join("");
+  drawViews(out);
+}
+
+function drawViews(out) {
+  const s = 5.6, ox = 860, oy = 150;  // Front on the right: x_screen = ox - (wall + d) * s
+  const X = d => ox - (state.rules.wall + d) * s, Y = y => oy - y * s;
+  const rect = (b, fill, label, op = 0.5) => `<rect x="${X(b.x1)}" y="${Y(b.y1)}" width="${(b.x1 - b.x0) * s}" height="${(b.y1 - b.y0) * s}" fill="${fill}" fill-opacity="${op}" stroke="#333" stroke-width="0.6"/>` +
+    (label ? `<text x="${X((b.x0 + b.x1) / 2)}" y="${Y((b.y0 + b.y1) / 2)}" font-size="11" text-anchor="middle">${label}</text>` : "");
+  const e = out.envelope, bx = out.boxes, p = out.positions, u = state.parts.uec3;
+  const outer = `<rect x="${ox - e.length * s}" y="${oy - e.width / 2 * s}" width="${e.length * s}" height="${e.width * s}" fill="none" stroke="#111" stroke-width="1.5"/>`;
+  const uec3 = { x0: state.rules.usbGapToWall, x1: state.rules.usbGapToWall + u.depth, y0: p.uec3Yc - u.width / 2, y1: p.uec3Yc + u.width / 2 };
+  const keep = { ...bx.keepout, y0: Math.max(bx.keepout.y0, -bx.innerWidth / 2), y1: Math.min(bx.keepout.y1, bx.innerWidth / 2) };
+  document.getElementById("top").innerHTML = outer + rect(keep, "#ff6b6b", "Antenna Keep-out", 0.15) + rect(uec3, "#2e8b57", "µEC3") +
+    rect(bx.antenna, "#222", "", 0.8) + rect(bx.gy, "#4169e1", "GY-521") + rect(bx.perf, "#daa520", "perfboard") + rect(bx.holder, "#bbb", "3×AA holder") +
+    `<circle cx="${X(bx.bossX)}" cy="${Y(bx.bossY)}" r="${3.25 * s}" fill="#888"/><circle cx="${X(bx.bossX)}" cy="${Y(-bx.bossY)}" r="${3.25 * s}" fill="#888"/>` +
+    `<text x="${ox + 4}" y="${oy}" font-size="11">Front</text>`;
+  const zs = 4.2, oz = 155, Z = z => oz - z * zs;
+  const sideRect = (x0, x1, z0, z1, fill, label) => `<rect x="${X(x1)}" y="${Z(z1)}" width="${(x1 - x0) * s}" height="${(z1 - z0) * zs}" fill="${fill}" fill-opacity="0.5" stroke="#333" stroke-width="0.6"/>` +
+    (label ? `<text x="${X((x0 + x1) / 2)}" y="${Z((z0 + z1) / 2) + 4}" font-size="10" text-anchor="middle">${label}</text>` : "");
+  document.getElementById("side").innerHTML =
+    `<rect x="${ox - e.length * s}" y="${Z(e.height)}" width="${e.length * s}" height="${e.height * zs}" fill="none" stroke="#111" stroke-width="1.5"/>` +
+    `<line x1="${ox - e.length * s}" x2="${ox}" y1="${Z(p.lidUnderside)}" y2="${Z(p.lidUnderside)}" stroke="#2b5fd9" stroke-dasharray="4 3"/>` +
+    sideRect(uec3.x0, uec3.x1, p.pcbBottom, p.pcbBottom + u.pcb + u.usbHeight, "#2e8b57", "µEC3") +
+    sideRect(bx.antenna.x0, bx.antenna.x1, bx.antenna.z0, bx.antenna.z1, "#222", "") +
+    sideRect(bx.gy.x0, bx.gy.x1, bx.gy.z0, bx.gy.z1, "#4169e1", "") +
+    sideRect(bx.perf.x0, bx.perf.x1, bx.perf.z0, bx.perf.z1, "#daa520", "perf") +
+    sideRect(bx.holder.x0, bx.holder.x1, bx.holder.z0, bx.holder.z1, "#bbb", "holder") +
+    `<text x="${ox - e.length * s + 4}" y="${Z(p.lidUnderside) - 3}" font-size="10" fill="#2b5fd9">lid underside</text>`;
+}
+
+function buildControls() {
+  const actionsEl = document.getElementById("actions");
+  actionsEl.innerHTML = `<button class="primary" id="reset">Reset to listing values</button>` +
+    ACTIONS.map((a, i) => `<button data-i="${i}">${a.label}</button>`).join("") +
+    RULE_ACTIONS.map((a, i) => `<button data-i="r${i}">${a.label}</button>`).join("");
+  actionsEl.querySelector("#reset").onclick = () => dispatch({ type: "reset" });
+  actionsEl.querySelectorAll("button[data-i]").forEach(b => b.onclick = () => applyActionIndex(b.dataset.i.startsWith("r") ? b.dataset.i : +b.dataset.i));
+  const tabsEl = document.getElementById("tabs");
+  tabsEl.innerHTML = SCENARIOS.map((sc, i) => `<button data-s="${i}">${sc.name}</button>`).join("");
+  tabsEl.querySelectorAll("button").forEach(b => b.onclick = () => openScenario(+b.dataset.s));
+  openScenario(0);
+}
+function openScenario(i) {
+  document.querySelectorAll("#tabs button").forEach((b, j) => b.classList.toggle("active", i === j));
+  const sc = SCENARIOS[i];
+  state = L.initial(); previous = null; render();
+  document.getElementById("scenarioText").textContent = sc.text;
+  const stepsEl = document.getElementById("steps");
+  stepsEl.innerHTML = sc.steps.map((st, k) => {
+    const label = typeof st === "string" ? RULE_ACTIONS[+st.slice(1)].label : ACTIONS[st].label;
+    return `<button data-k="${k}">${k + 1}. ${label}</button>`;
+  }).join("") || `<p class="muted">No steps — this is the baseline.</p>`;
+  stepsEl.querySelectorAll("button").forEach(b => b.onclick = () => { applyActionIndex(sc.steps[+b.dataset.k]); b.classList.add("done"); });
+}
+buildControls();
+</script>
+</body>
+</html>
