@@ -38,7 +38,7 @@ if (isMockMode) {
 
 // Scene, Camera, Renderer
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x0d1117);
+scene.background = new THREE.Color(0xf7f7f5);
 
 const camera = new THREE.PerspectiveCamera(
   50,
@@ -69,7 +69,7 @@ fillLight.position.set(-4, 3, -3);
 scene.add(fillLight);
 
 // Fixed World Frame: floor grid + RGB World Axes
-const floorGrid = new THREE.GridHelper(10, 20, 0x30363d, 0x21262d);
+const floorGrid = new THREE.GridHelper(10, 20, 0xbdbdbd, 0xe4e4e7);
 scene.add(floorGrid);
 
 const worldAxes = new THREE.AxesHelper(2.2);
