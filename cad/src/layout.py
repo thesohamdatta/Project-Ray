@@ -1,0 +1,404 @@
+"""Sensor Node enclosure layout: measured parts + design rules -> placements + rule violations.
+
+Kernel-free (no build123d import) so the rules are testable with plain pytest.
+Every CAD model reads its numbers from `compute_layout(...)`; nothing else holds a dimension.
+
+Frame (= Body Frame, GLOSSARY.md): +X out of the Front (USB-C wall), +Y to the left, +Z up.
+Origin: centre of the tub's footprint, Z = 0 on the print bed. Units: millimetres.
+
+Values tagged LISTING come from datasheets/vendor listings and must be caliper-verified
+before printing (see cad/README.md). The rules were validated with the throwaway
+prototype on branch `prototype/enclosure-layout` (issue #15).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field, replace
+import math
+from typing import Literal
+
+PITCH = 2.54  # 0.1" perfboard / header pitch
+
+
+# --------------------------------------------------------------------------- parts
+
+
+@dataclass(frozen=True, slots=True)
+class HolderSpec:
+    """3x AA holder with switch and slide-off cover (LISTING: Robu.in 68 x 48 x 18)."""
+
+    length: float = 68.0
+    width: float = 48.0
+    height: float = 18.0
+    leads_exit: Literal["back", "front"] = "back"
+
+
+@dataclass(frozen=True, slots=True)
+class Uec3Spec:
+    """µEDesign µEC3 (ESP32-C3-WROOM-02). PCB 27 x 24 (vendor PDF); the rest LISTING/estimated."""
+
+    width: float = 27.0  # across the header rows (Y)
+    depth: float = 24.0  # USB-C edge to antenna edge (X)
+    pcb: float = 1.6
+    antenna_overhang: float = 5.0  # module antenna past the PCB rear edge (photo estimate)
+    module_length: float = 20.0  # WROOM-02 datasheet
+    module_width: float = 18.0
+    module_thickness: float = 3.2
+    antenna_region: float = 6.0  # WROOM-02 antenna area depth (datasheet land pattern)
+    usb_width: float = 8.94  # USB-C receptacle (typical top-mount)
+    usb_height: float = 3.26
+    usb_length: float = 7.35
+    top_parts: float = 2.5  # BOOT/RST buttons above the PCB
+    pins_below_pcb: float = 8.5  # header plastic 2.5 + long pin 6.0, pointing down
+    header_row_spacing: float = 23.6  # measured from the vendor render, off the 2.54 grid
+    header_pins: int = 9
+    first_pin_from_rear: float = 1.56  # first pin centre from the antenna edge (render)
+
+
+@dataclass(frozen=True, slots=True)
+class Gy521Spec:
+    """GY-521 MPU-6050 breakout (LISTING ~21 x 16, Ø3 holes on the edge opposite the header)."""
+
+    length: float = 21.0  # along the header row (X)
+    width: float = 16.0  # header edge -> hole edge (Y)
+    pcb: float = 1.6
+    parts: float = 1.2
+    pins_direction: Literal["down", "up"] = "down"
+    pins_length: float = 8.5  # plastic + long pin
+    hole_diameter: float = 3.0
+    hole_spacing: float = 15.24
+    hole_edge_offset: float = 2.5  # hole centre from the hole-side edge
+    header_edge_offset: float = 1.27  # pin-row centre from the header-side edge
+
+
+@dataclass(frozen=True, slots=True)
+class PerfboardSpec:
+    """Power perfboard cut from the kit's 12 x 18 cm board: MCP1825S flat, 1N5819, caps."""
+
+    holes_x: int = 6
+    holes_y: int = 12
+    thickness: float = 1.6
+    parts_height: float = 6.5  # tallest part above the board (TO-220 flat / lying electrolytic)
+
+    @property
+    def depth(self) -> float:
+        return self.holes_x * PITCH
+
+    @property
+    def width(self) -> float:
+        return self.holes_y * PITCH
+
+
+@dataclass(frozen=True, slots=True)
+class Parts:
+    holder: HolderSpec = field(default_factory=HolderSpec)
+    uec3: Uec3Spec = field(default_factory=Uec3Spec)
+    gy521: Gy521Spec = field(default_factory=Gy521Spec)
+    perfboard: PerfboardSpec = field(default_factory=PerfboardSpec)
+
+
+# --------------------------------------------------------------------------- rules
+
+
+@dataclass(frozen=True, slots=True)
+class Rules:
+    wall: float = 2.0
+    floor: float = 2.0
+    lid: float = 2.0
+    fit: float = 0.3  # per-side FDM clearance
+    corner_radius: float = 3.0
+    design_height: float = 24.0
+    keepout_metal: float = 15.0  # Espressif HW guidelines: antenna clearance in the housing
+    keepout_plastic: float = 5.0  # ADR-0003 engineering judgement
+    wire_solder: float = 1.5  # room under pin tips for soldered wires
+    headroom: float = 1.0  # tallest part -> lid underside
+    usb_gap_to_wall: float = 0.2
+    usb_port_wall: float = 0.6  # wall left at the port so slim plugs seat fully
+    usb_window: tuple[float, float] = (9.6, 4.0)
+    usb_recess: tuple[float, float] = (13.0, 7.5)
+    front_wall_above_recess: float = 0.8
+    wire_channel: float = 3.0
+    lead_bend_gap: float = 3.0
+    perf_standoff: float = 3.0
+    perf_gap: float = 1.0
+    bulkhead: float = 2.4
+    boss_radius: float = 3.25
+    boss_inset: float = 0.85
+    pilot_diameter: float = 2.5  # M3 self-tapping into PLA
+    screw_clearance: float = 3.4
+    screw_core: float = 2.4
+    rail: float = 1.2
+    foam_tape: float = 1.0
+    bed_length: float = 150.0
+
+
+DEFAULT_RULES = Rules()
+LISTING_PARTS = Parts()
+
+
+# --------------------------------------------------------------------------- geometry values
+
+
+@dataclass(frozen=True, slots=True)
+class Box:
+    x0: float
+    x1: float
+    y0: float
+    y1: float
+    z0: float
+    z1: float
+
+    @property
+    def size(self) -> tuple[float, float, float]:
+        return (self.x1 - self.x0, self.y1 - self.y0, self.z1 - self.z0)
+
+    @property
+    def center(self) -> tuple[float, float, float]:
+        return ((self.x0 + self.x1) / 2, (self.y0 + self.y1) / 2, (self.z0 + self.z1) / 2)
+
+    def intersects(self, other: Box) -> bool:
+        return (
+            self.x0 < other.x1 and self.x1 > other.x0
+            and self.y0 < other.y1 and self.y1 > other.y0
+            and self.z0 < other.z1 and self.z1 > other.z0
+        )
+
+    def distance_to(self, other: Box) -> float:
+        def gap(lo1: float, hi1: float, lo2: float, hi2: float) -> float:
+            return max(0.0, lo2 - hi1, lo1 - hi2)
+
+        return math.hypot(
+            gap(self.x0, self.x1, other.x0, other.x1),
+            gap(self.y0, self.y1, other.y0, other.y1),
+            gap(self.z0, self.z1, other.z0, other.z1),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class Envelope:
+    length: float
+    width: float
+    height: float
+
+
+@dataclass(frozen=True, slots=True)
+class Violation:
+    rule: str
+    detail: str
+
+
+@dataclass(frozen=True, slots=True)
+class Layout:
+    parts: Parts
+    rules: Rules
+    envelope: Envelope
+    min_height: float
+    # tub skeleton (X values)
+    front_outer_x: float
+    front_inner_x: float
+    bulkhead_front_x: float
+    bulkhead_rear_x: float
+    back_inner_x: float
+    back_outer_x: float
+    inner_width: float
+    channel_width: float
+    floor_top: float
+    lid_underside: float
+    # components
+    uec3_center_y: float
+    uec3_pcb: Box
+    uec3_module: Box
+    antenna: Box
+    usb_receptacle: Box
+    usb_center: tuple[float, float]  # (y, z)
+    header_pin_rows_y: tuple[float, float]
+    header_pins_x: tuple[float, ...]
+    keepout: Box
+    gy521_pcb: Box
+    gy521_holes: tuple[tuple[float, float], ...]
+    gy521_pins_y: float
+    gy521_post_top: float
+    perfboard: Box  # board only
+    perfboard_parts: Box  # board + parts envelope (metal for the keep-out)
+    holder: Box
+    lid_bosses: tuple[tuple[float, float], ...]
+    violations: list[Violation]
+
+
+# --------------------------------------------------------------------------- the rules engine
+
+
+def compute_layout(parts: Parts = LISTING_PARTS, rules: Rules = DEFAULT_RULES) -> Layout:
+    """Place every part from the measured sizes and report each broken design rule."""
+    r, h, u, g, p = rules, parts.holder, parts.uec3, parts.gy521, parts.perfboard
+
+    channel = r.wire_channel if h.leads_exit == "back" else 0.0
+    inner_width = h.width + 2 * r.fit + channel
+    y_right, y_left = -inner_width / 2, inner_width / 2
+    z0 = r.floor
+
+    # --- distances measured back from the Front wall's inner face ("d")
+    uec3_y = y_right + max(r.fit + u.width / 2, r.keepout_plastic + u.module_width / 2)
+    pcb_front_d = r.usb_gap_to_wall
+    pcb_rear_d = pcb_front_d + u.depth
+    antenna_root_d = pcb_rear_d - (u.antenna_region - u.antenna_overhang)
+    antenna_tip_d = pcb_rear_d + u.antenna_overhang
+    module_front_d = antenna_tip_d - u.module_length
+
+    perf_front_d = antenna_tip_d + r.keepout_metal + r.perf_gap
+    perf_rear_d = perf_front_d + p.depth
+    bulkhead_front_d = perf_rear_d + r.perf_gap
+    bulkhead_rear_d = bulkhead_front_d + r.bulkhead
+    holder_front_d = bulkhead_rear_d + r.fit
+    holder_rear_d = holder_front_d + h.length
+    back_inner_d = holder_rear_d + (r.lead_bend_gap if h.leads_exit == "back" else r.fit)
+
+    length = r.wall + back_inner_d + r.wall
+    width = inner_width + 2 * r.wall
+    height = r.design_height
+    front_inner_x = length / 2 - r.wall
+
+    def x_of(d: float) -> float:
+        return front_inner_x - d
+
+    def x_span(d_front: float, d_rear: float) -> tuple[float, float]:
+        return (x_of(d_rear), x_of(d_front))
+
+    # --- heights
+    pcb_bottom = z0 + max(u.pins_below_pcb + r.wire_solder, r.keepout_plastic + u.module_thickness)
+    pcb_top = pcb_bottom + u.pcb
+    usb_z = pcb_top + u.usb_height / 2
+
+    gy_post_top = z0 + (g.pins_length + r.wire_solder if g.pins_direction == "down" else r.perf_standoff)
+    gy_top = gy_post_top + g.pcb + (g.parts if g.pins_direction == "down" else g.pins_length + r.wire_solder)
+    gy_bottom = gy_post_top - (g.pins_length if g.pins_direction == "down" else 0.0)
+
+    perf_bottom = z0 + r.perf_standoff
+    perf_parts_top = perf_bottom + p.thickness + p.parts_height
+
+    tallest = max(pcb_top + u.usb_height, pcb_top + u.top_parts, gy_top, perf_parts_top)
+    usb_recess_top = usb_z + r.usb_recess[1] / 2
+    min_height = max(
+        tallest + r.headroom + r.lid,
+        usb_recess_top + r.front_wall_above_recess + r.lid,
+        z0 + h.height,
+    )
+    lid_underside = height - r.lid
+
+    # --- boxes (world frame)
+    uec3_pcb = Box(*x_span(pcb_front_d, pcb_rear_d), uec3_y - u.width / 2, uec3_y + u.width / 2, pcb_bottom, pcb_top)
+    uec3_module = Box(
+        *x_span(module_front_d, antenna_tip_d),
+        uec3_y - u.module_width / 2, uec3_y + u.module_width / 2,
+        pcb_bottom - u.module_thickness, pcb_bottom,
+    )
+    antenna = replace(uec3_module, x0=x_of(antenna_tip_d), x1=x_of(antenna_root_d))
+    usb_receptacle = Box(
+        *x_span(pcb_front_d, pcb_front_d + u.usb_length),
+        uec3_y - u.usb_width / 2, uec3_y + u.usb_width / 2,
+        pcb_top, pcb_top + u.usb_height,
+    )
+    keepout = Box(
+        antenna.x0 - r.keepout_metal, antenna.x1,
+        antenna.y0 - r.keepout_metal, antenna.y1 + r.keepout_metal,
+        antenna.z0 - r.keepout_metal, antenna.z1 + r.keepout_metal,
+    )
+    half_row = u.header_row_spacing / 2
+    header_pins_x = tuple(
+        x_of(pcb_rear_d - u.first_pin_from_rear - i * PITCH) for i in range(u.header_pins)
+    )
+
+    gy_y0 = uec3_pcb.y1 + r.fit + r.rail + r.fit
+    gy_d0 = pcb_front_d + 1.0
+    gy521_pcb = Box(*x_span(gy_d0, gy_d0 + g.length), gy_y0, gy_y0 + g.width, gy_post_top, gy_post_top + g.pcb)
+    gy_cx = gy521_pcb.center[0]
+    hole_y = gy521_pcb.y1 - g.hole_edge_offset
+    gy521_holes = ((gy_cx + g.hole_spacing / 2, hole_y), (gy_cx - g.hole_spacing / 2, hole_y))
+    gy521_metal = replace(gy521_pcb, z0=gy_bottom, z1=gy_top)
+
+    perfboard = Box(*x_span(perf_front_d, perf_rear_d), -p.width / 2, p.width / 2, perf_bottom, perf_bottom + p.thickness)
+    perfboard_parts = replace(perfboard, z0=z0, z1=perf_parts_top)
+
+    holder = Box(*x_span(holder_front_d, holder_rear_d), y_right + r.fit, y_right + r.fit + h.width, z0, z0 + h.height)
+
+    boss_y = p.width / 2 + 0.5 + r.boss_radius
+    boss_x = x_of(bulkhead_front_d - r.boss_inset)
+    lid_bosses = ((boss_x, boss_y), (boss_x, -boss_y))
+
+    # --- rule checks
+    violations: list[Violation] = []
+    screws = {
+        f"lid screw at y={y:+.1f}": Box(x - 1.5, x + 1.5, y - 1.5, y + 1.5, z0, height) for x, y in lid_bosses
+    } | {
+        f"GY-521 screw at x={x:+.1f}": Box(x - 1.5, x + 1.5, y - 1.5, y + 1.5, z0, gy_top) for x, y in gy521_holes
+    }
+    metal = {"GY-521": gy521_metal, "power perfboard": perfboard_parts, "3×AA holder": holder} | screws
+    for name, box in metal.items():
+        if box.intersects(keepout):
+            violations.append(Violation("Antenna Keep-out (metal)", f"{name} enters the Antenna Keep-out"))
+
+    plastic_gaps = {
+        "floor": antenna.z0 - z0,
+        "right wall": antenna.y0 - y_right,
+        "lid": lid_underside - antenna.z1,
+    }
+    for name, gap in plastic_gaps.items():
+        if gap < r.keepout_plastic - 1e-9:
+            violations.append(
+                Violation("Antenna plastic clearance", f"{name} is {gap:.2f} mm from the antenna (< {r.keepout_plastic})")
+            )
+
+    if min_height > height + 1e-9:
+        violations.append(Violation("Design height", f"rules need {min_height:.2f} mm, design is {height:.2f} mm"))
+    if z0 + h.height > height + 1e-9:
+        violations.append(Violation("Holder below the top", f"holder top {z0 + h.height:.2f} > tub top {height:.2f}"))
+    if tallest + r.headroom > lid_underside + 1e-9:
+        violations.append(
+            Violation("Height stack", f"tallest part {tallest:.2f} + headroom > lid underside {lid_underside:.2f}")
+        )
+    wire_strip = channel if channel > 0 else 1.0
+    if gy521_pcb.y1 > y_left - wire_strip + 1e-9:
+        violations.append(Violation("GY-521 beside µEC3", f"GY-521 reaches y={gy521_pcb.y1:.2f}"))
+    if gy521_pcb.x0 < antenna.x1 - 1e-9:
+        violations.append(Violation("GY-521 ahead of antenna root", f"GY-521 rear x={gy521_pcb.x0:.2f}"))
+    if boss_y + r.boss_radius > y_left - channel + 1e-9:
+        violations.append(
+            Violation("Lid bosses clear of wire channel", f"boss edge {boss_y + r.boss_radius:.2f} > {y_left - channel:.2f}")
+        )
+    if length > r.bed_length:
+        violations.append(Violation("Fits the print bed", f"{length:.1f} mm > {r.bed_length:.1f} mm"))
+
+    return Layout(
+        parts=parts,
+        rules=rules,
+        envelope=Envelope(length, width, height),
+        min_height=min_height,
+        front_outer_x=length / 2,
+        front_inner_x=front_inner_x,
+        bulkhead_front_x=x_of(bulkhead_front_d),
+        bulkhead_rear_x=x_of(bulkhead_rear_d),
+        back_inner_x=x_of(back_inner_d),
+        back_outer_x=-length / 2,
+        inner_width=inner_width,
+        channel_width=channel,
+        floor_top=z0,
+        lid_underside=lid_underside,
+        uec3_center_y=uec3_y,
+        uec3_pcb=uec3_pcb,
+        uec3_module=uec3_module,
+        antenna=antenna,
+        usb_receptacle=usb_receptacle,
+        usb_center=(uec3_y, usb_z),
+        header_pin_rows_y=(uec3_y - half_row, uec3_y + half_row),
+        header_pins_x=header_pins_x,
+        keepout=keepout,
+        gy521_pcb=gy521_pcb,
+        gy521_holes=gy521_holes,
+        gy521_pins_y=gy521_pcb.y0 + g.header_edge_offset,
+        gy521_post_top=gy_post_top,
+        perfboard=perfboard,
+        perfboard_parts=perfboard_parts,
+        holder=holder,
+        lid_bosses=lid_bosses,
+        violations=violations,
+    )
