@@ -1,0 +1,14 @@
+# PlatformIO
+.pio/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+.venv/
+venv/
+
+# Viewer logs & CAD exports
+viewer/logs/*.csv
+*.step.bak
