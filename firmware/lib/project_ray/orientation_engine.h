@@ -6,6 +6,7 @@ extern "C" {
 #include "Fusion.h"
 }
 
+#include "config.h"
 #include "orientation_packet.h"
 
 namespace project_ray {
@@ -27,13 +28,16 @@ struct EulerAngles {
 };
 
 struct OrientationConfig {
-  uint32_t calibration_samples = 300;
-  float sample_rate_hz = 200.0f;
-  float gain = 0.5f;
-  float accel_rejection_deg = 10.0f;
-  float rejection_timeout_s = 5.0f;
-  float stationary_accel_min_g = 0.7f;
-  float stationary_accel_max_g = 1.3f;
+  uint32_t calibration_samples = config::kCalibrationSamples;
+  float sample_rate_hz = static_cast<float>(config::kImuSampleRateHz);
+  float gain = config::kFusionGain;
+  float accel_rejection_deg = config::kAccelRejectionDeg;
+  float rejection_timeout_s =
+      static_cast<float>(config::kRejectionTimeoutSamples) /
+      static_cast<float>(config::kImuSampleRateHz);
+  float stationary_accel_min_g = config::kStationaryAccelMinG;
+  float stationary_accel_max_g = config::kStationaryAccelMaxG;
+  float stationary_gyro_max_dps = 35.0f;
 };
 
 struct OrientationState {

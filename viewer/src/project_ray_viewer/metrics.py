@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Sequence
 
-from project_ray_viewer.packet import quaternion_to_euler_deg
+from project_ray_viewer.packet import Quaternion, quaternion_to_euler_deg
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,7 +70,7 @@ def compute_rate_metrics(rows: Sequence[CsvPacketRow]) -> RateMetrics:
     dropped = 0
     for prev, curr in zip(rows, rows[1:]):
         deltas_ms.append((curr.pc_ts_ns - prev.pc_ts_ns) / 1_000_000.0)
-        seq_diff = curr.seq - prev.seq
+        seq_diff = (curr.seq - prev.seq) & 0xFFFFFFFF
         if seq_diff > 1:
             dropped += seq_diff - 1
 
@@ -109,7 +109,7 @@ def compute_drift_metrics(rows: Sequence[CsvPacketRow]) -> DriftMetrics:
     if len(rows) < 2:
         raise ValueError("Need at least 2 packet rows to compute drift metrics")
 
-    eulers = [quaternion_to_euler_deg(r.q0, r.q1, r.q2, r.q3) for r in rows]
+    eulers = [quaternion_to_euler_deg(Quaternion(r.q0, r.q1, r.q2, r.q3)) for r in rows]
     rolls = _unwrap_degrees([e[0] for e in eulers])
     pitches = _unwrap_degrees([e[1] for e in eulers])
     yaws = _unwrap_degrees([e[2] for e in eulers])

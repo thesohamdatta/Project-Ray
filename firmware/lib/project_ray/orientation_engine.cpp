@@ -81,8 +81,13 @@ void OrientationEngine::update(const ImuSample& sample) {
         sample.ax_g * sample.ax_g +
         sample.ay_g * sample.ay_g +
         sample.az_g * sample.az_g);
+    const float gyro_mag = std::sqrt(
+        sample.gx_dps * sample.gx_dps +
+        sample.gy_dps * sample.gy_dps +
+        sample.gz_dps * sample.gz_dps);
     if (accel_mag >= config_.stationary_accel_min_g &&
-        accel_mag <= config_.stationary_accel_max_g) {
+        accel_mag <= config_.stationary_accel_max_g &&
+        gyro_mag <= config_.stationary_gyro_max_dps) {
       gyro_sum_[0] += sample.gx_dps;
       gyro_sum_[1] += sample.gy_dps;
       gyro_sum_[2] += sample.gz_dps;

@@ -8,6 +8,14 @@ _Q14_SCALE = 16384.0
 
 
 @dataclass(frozen=True, slots=True)
+class Quaternion:
+    w: float
+    x: float
+    y: float
+    z: float
+
+
+@dataclass(frozen=True, slots=True)
 class OrientationPacket:
     seq: int
     ts_ms: int
@@ -16,6 +24,10 @@ class OrientationPacket:
     q2: float
     q3: float
     status: int
+
+    @property
+    def quaternion(self) -> Quaternion:
+        return Quaternion(self.q0, self.q1, self.q2, self.q3)
 
 
 def unpack_orientation_packet(payload: bytes | bytearray | memoryview) -> OrientationPacket:
@@ -34,18 +46,18 @@ def unpack_orientation_packet(payload: bytes | bytearray | memoryview) -> Orient
     )
 
 
-def quaternion_to_euler_deg(q0: float, q1: float, q2: float, q3: float) -> tuple[float, float, float]:
+def quaternion_to_euler_deg(q: Quaternion) -> tuple[float, float, float]:
     """Convert unit quaternion (w, x, y, z) to ZYX intrinsic Euler angles (roll, pitch, yaw) in degrees."""
-    sinr_cosp = 2.0 * (q0 * q1 + q2 * q3)
-    cosr_cosp = 1.0 - 2.0 * (q1 * q1 + q2 * q2)
+    sinr_cosp = 2.0 * (q.w * q.x + q.y * q.z)
+    cosr_cosp = 1.0 - 2.0 * (q.x * q.x + q.y * q.y)
     roll = math.degrees(math.atan2(sinr_cosp, cosr_cosp))
 
-    sinp = 2.0 * (q0 * q2 - q3 * q1)
+    sinp = 2.0 * (q.w * q.y - q.z * q.x)
     sinp_clamped = max(-1.0, min(1.0, sinp))
     pitch = math.degrees(math.asin(sinp_clamped))
 
-    siny_cosp = 2.0 * (q0 * q3 + q1 * q2)
-    cosy_cosp = 1.0 - 2.0 * (q2 * q2 + q3 * q3)
+    siny_cosp = 2.0 * (q.w * q.z + q.x * q.y)
+    cosy_cosp = 1.0 - 2.0 * (q.y * q.y + q.z * q.z)
     yaw = math.degrees(math.atan2(siny_cosp, cosy_cosp))
 
     return roll, pitch, yaw
