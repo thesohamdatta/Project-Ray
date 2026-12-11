@@ -32,3 +32,20 @@ py -m platformio run -e esp32c3 -t upload
 cd viewer
 py -m pytest
 ```
+
+### Live Viewer 3D Frontend (Three.js + Node Tests)
+
+Run the pure math/transform unit tests:
+
+```powershell
+node --test viewer/web/transform.test.mjs
+```
+
+Serve `viewer/web` over HTTP (required for ES module imports) and open in a browser:
+
+```powershell
+py -m http.server 8000 --directory viewer/web
+```
+
+- **Offline `?mock=1` mode** (synthetic 30° roll/pitch/yaw test sequence): `http://localhost:8000/?mock=1`
+- **Live WebSocket mode** (connects to `ws://localhost:8765`, or override with `?ws=ws://host:port`): `http://localhost:8000/`
