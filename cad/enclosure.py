@@ -10,6 +10,12 @@ from pathlib import Path
 from dimensions import DEFAULT_DIMENSIONS, EnclosureDimensions
 
 
+def _corner_points(length: float, width: float, inset: float) -> list[tuple[float, float]]:
+    hx = length / 2.0 - inset
+    hy = width / 2.0 - inset
+    return [(-hx, -hy), (hx, -hy), (-hx, hy), (hx, hy)]
+
+
 def build_enclosure(dims: EnclosureDimensions = DEFAULT_DIMENSIONS):
     """Build (bottom_bay, top_lid) CadQuery Workplane solids."""
     import cadquery as cq
@@ -19,7 +25,7 @@ def build_enclosure(dims: EnclosureDimensions = DEFAULT_DIMENSIONS):
     il = dims.inner_length_mm
     iw = dims.inner_width_mm
 
-    # Bottom bay: houses the 3x AA battery holder with rear/bottom access & power switch slot
+    # Bottom bay: houses the 3x AA battery holder with bottom battery-cover access & switch slot
     bottom_outer = (
         cq.Workplane("XY")
         .box(ol, ow, dims.bottom_bay_height_mm, centered=(True, True, False))
@@ -33,17 +39,60 @@ def build_enclosure(dims: EnclosureDimensions = DEFAULT_DIMENSIONS):
     )
     bottom_bay = bottom_outer.cut(bottom_cavity)
 
-    # Side cutout for 3x AA power switch
+    # Bottom battery-cover access window (leaves perimeter flange to retain holder)
+    battery_window = (
+        cq.Workplane("XY")
+        .box(
+            dims.battery_access_length_mm,
+            dims.battery_access_width_mm,
+            dims.bottom_thickness_mm + 1.0,
+            centered=(True, True, False),
+        )
+    )
+    bottom_bay = bottom_bay.cut(battery_window)
+
+    # Stepped outer lip on top rim of bottom_bay for positive lid alignment
+    lip_outer_l = ol - 2.0 * (dims.wall_thickness_mm - dims.lip_thickness_mm)
+    lip_outer_w = ow - 2.0 * (dims.wall_thickness_mm - dims.lip_thickness_mm)
+    lip_cut = (
+        cq.Workplane("XY")
+        .workplane(offset=dims.bottom_bay_height_mm - dims.lip_height_mm)
+        .box(ol + 1.0, ow + 1.0, dims.lip_height_mm + 0.5, centered=(True, True, False))
+    )
+    lip_keep = (
+        cq.Workplane("XY")
+        .workplane(offset=dims.bottom_bay_height_mm - dims.lip_height_mm)
+        .box(lip_outer_l, lip_outer_w, dims.lip_height_mm + 0.5, centered=(True, True, False))
+    )
+    bottom_bay = bottom_bay.cut(lip_cut.cut(lip_keep))
+
+    # Corner M2.5 screw bosses in bottom_bay
+    boss_pts = _corner_points(ol, ow, dims.wall_thickness_mm + dims.boss_inset_mm)
+    bottom_bay = (
+        bottom_bay.faces(">Z[-2]")
+        .workplane()
+        .pushPoints(boss_pts)
+        .circle(dims.boss_outer_d_mm / 2.0)
+        .extrude(dims.bottom_bay_height_mm - dims.bottom_thickness_mm - dims.lip_height_mm)
+    )
+    bottom_bay = (
+        bottom_bay.faces(">Z")
+        .workplane()
+        .pushPoints(boss_pts)
+        .hole(dims.boss_hole_d_mm, dims.bottom_bay_height_mm - dims.bottom_thickness_mm)
+    )
+
+    # Side cutout for 3x AA power switch (clears bottom floor and top lip)
     switch_cutout = (
         cq.Workplane("YZ")
         .workplane(offset=ol / 2.0 - dims.wall_thickness_mm - 1.0)
-        .center(0.0, dims.bottom_thickness_mm + dims.battery_holder_height_mm * 0.5)
+        .center(0.0, dims.bottom_thickness_mm + dims.battery_holder_height_mm * 0.45)
         .rect(dims.power_switch_width_mm, dims.power_switch_height_mm)
         .extrude(dims.wall_thickness_mm + 2.0)
     )
     bottom_bay = bottom_bay.cut(switch_cutout)
 
-    # Top bay / lid: houses perfboard with uEC3 + GY-521, USB-C, recalibrate button, and LED
+    # Top bay / lid: houses perfboard with rigid MPU-6050 standoffs, USB-C, button, and LED
     top_outer = (
         cq.Workplane("XY")
         .box(ol, ow, dims.top_bay_height_mm, centered=(True, True, False))
@@ -56,6 +105,28 @@ def build_enclosure(dims: EnclosureDimensions = DEFAULT_DIMENSIONS):
         .box(il, iw, dims.top_bay_height_mm, centered=(True, True, False))
     )
     top_lid = top_outer.cut(top_cavity)
+
+    # Mating inner recess on top_lid rim to engage bottom_bay's stepped lip
+    mate_l = lip_outer_l + 2.0 * dims.lip_clearance_mm
+    mate_w = lip_outer_w + 2.0 * dims.lip_clearance_mm
+    mate_cut = (
+        cq.Workplane("XY")
+        .workplane(offset=dims.top_bay_height_mm - dims.lip_height_mm)
+        .box(mate_l, mate_w, dims.lip_height_mm + 0.5, centered=(True, True, False))
+    )
+    top_lid = top_lid.cut(mate_cut)
+
+    # Rigid perfboard standoffs inside top_lid (keeps MPU-6050 Body Frame aligned)
+    standoff_pts = _corner_points(
+        dims.electronics_length_mm, dims.electronics_width_mm, 4.0
+    )
+    top_lid = (
+        top_lid.faces("<Z[1]")
+        .workplane()
+        .pushPoints(standoff_pts)
+        .circle(dims.standoff_outer_d_mm / 2.0)
+        .extrude(dims.standoff_height_mm)
+    )
 
     # USB-C port cutout on -X wall
     usbc_cutout = (

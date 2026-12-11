@@ -4,6 +4,9 @@
 
 namespace project_ray::config {
 
+// CPU clock (80 MHz saves ~5-6 mA vs 160 MHz while keeping APB at 80 MHz for I2C/BLE)
+inline constexpr uint32_t kCpuFreqMhz = 80;
+
 // Sampling and BLE streaming rates
 inline constexpr uint32_t kImuSampleRateHz = 200;
 inline constexpr float kImuSamplePeriodS = 1.0f / static_cast<float>(kImuSampleRateHz);

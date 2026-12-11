@@ -14,6 +14,7 @@ namespace {
 
 constexpr uint32_t kImuPeriodUs = 1000000UL / project_ray::config::kImuSampleRateHz;
 constexpr uint32_t kImuRetryIntervalMs = 2000;
+constexpr uint32_t kMaxI2cConsecutiveErrors = 10;
 
 project_ray::ImuSensor g_imu;
 project_ray::OrientationEngine g_engine;
@@ -24,6 +25,7 @@ uint32_t g_last_imu_us = 0;
 uint32_t g_last_retry_ms = 0;
 uint32_t g_serial_div_count = 0;
 uint32_t g_packet_seq = 0;
+uint32_t g_i2c_error_count = 0;
 
 void updateLedForRunState() {
   if (!g_imu.isReady()) {
@@ -47,6 +49,7 @@ void startStartupCalibration() {
 }  // namespace
 
 void setup() {
+  setCpuFrequencyMhz(project_ray::config::kCpuFreqMhz);
   Serial.begin(115200);
   g_status_io.begin();
   g_ble.begin();
@@ -105,8 +108,16 @@ void loop() {
 
   project_ray::ImuSample sample{};
   if (!g_imu.readSample(sample, dt_s)) {
+    ++g_i2c_error_count;
+    if (g_i2c_error_count >= kMaxI2cConsecutiveErrors) {
+      g_i2c_error_count = 0;
+      g_status_io.setState(project_ray::StatusLedState::ERROR);
+      Serial.println("ERR:IMU_READ_RETRY");
+      g_imu.begin();
+    }
     return;
   }
+  g_i2c_error_count = 0;
 
   const bool was_calibrated = g_engine.isCalibrated();
   g_engine.update(sample);
