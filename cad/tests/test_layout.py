@@ -1,4 +1,4 @@
-"""Behaviour of the enclosure layout rules (kernel-free seam).
+﻿"""Behaviour of the enclosure layout rules (kernel-free seam).
 
 Expected values come from independent sources: the listing/datasheet sizes, hand-worked
 height stacks, and the envelope the throwaway JS prototype produced
@@ -122,3 +122,27 @@ def test_wire_notch_leaves_a_printable_boss_wall_around_the_pilot():
     layout = compute_layout(LISTING_PARTS, DEFAULT_RULES)
     _, boss_y = max(layout.lid_bosses, key=lambda xy: xy[1])
     assert layout.wire_notch.y0 - (boss_y + DEFAULT_RULES.pilot_diameter / 2) >= 0.8
+
+
+def test_lid_button_and_led_keep_their_metal_out_of_the_antenna_keepout():
+    layout = compute_layout(LISTING_PARTS, DEFAULT_RULES)
+    assert not layout.button_socket.intersects(layout.keepout)
+    assert not layout.led_tube.intersects(layout.keepout)
+    assert layout.button_socket.y0 >= -layout.inner_width / 2 + DEFAULT_RULES.fit  # lid drops in past the wall
+
+
+def test_usb_backer_rib_takes_plug_force_off_the_receptacle_solder_joints():
+    layout = compute_layout(LISTING_PARTS, DEFAULT_RULES)
+    rib, receptacle = layout.usb_backer_rib, layout.usb_receptacle
+    assert 0.0 < receptacle.x0 - rib.x1 <= 0.5  # just behind the receptacle's rear face
+    assert rib.z0 < receptacle.z1  # overlaps its height, so the plug pushes into the rib
+    assert rib.z0 >= layout.uec3_pcb.z1 + 1.0  # clears the small parts behind the receptacle
+
+
+def test_lid_hook_slots_leave_a_printable_front_wall():
+    layout = compute_layout(LISTING_PARTS, DEFAULT_RULES)
+    rules = DEFAULT_RULES
+    usb_y = layout.usb_center[0]
+    for slot in layout.hook_slots:
+        assert rules.wall - (slot.x1 - layout.front_inner_x) >= 0.8 - 1e-9
+        assert min(abs(slot.y0 - usb_y), abs(slot.y1 - usb_y)) - rules.usb_recess[0] / 2 >= 0.8

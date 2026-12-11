@@ -110,7 +110,7 @@ def retention_features(layout: Layout):
 
 
 def retention_cuts(layout: Layout):
-    """Pilot holes for the M3 self-tapping screws and the bulkhead wire notch."""
+    """Pilot holes for the M3 self-tapping screws, the bulkhead wire notch and the lid hook slots."""
     r = layout.rules
     cuts = [
         z_cylinder(x, y, layout.gy521_post_top - GY521_PILOT_DEPTH, layout.gy521_post_top + 1.0, r.pilot_diameter)
@@ -121,6 +121,7 @@ def retention_cuts(layout: Layout):
         for x, y in layout.lid_bosses
     ]
     cuts.append(block(layout.wire_notch, "wire_notch"))
+    cuts += [block(slot, "hook_slot") for slot in layout.hook_slots]
     return cuts
 
 

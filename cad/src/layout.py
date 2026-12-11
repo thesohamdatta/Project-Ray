@@ -90,11 +90,34 @@ class PerfboardSpec:
 
 
 @dataclass(frozen=True, slots=True)
+class LedSpec:
+    """5 mm THT LED (kit): dome + flange, leads down."""
+
+    diameter: float = 5.0
+    height: float = 8.6  # dome top to flange underside
+    flange_diameter: float = 5.8
+    flange: float = 1.0
+
+
+@dataclass(frozen=True, slots=True)
+class SwitchSpec:
+    """6 x 6 x 5 mm THT tactile switch (kit)."""
+
+    body: float = 6.0
+    body_height: float = 3.5
+    actuator_diameter: float = 3.5
+    actuator_height: float = 1.5
+    legs: float = 3.5
+
+
+@dataclass(frozen=True, slots=True)
 class Parts:
     holder: HolderSpec = field(default_factory=HolderSpec)
     uec3: Uec3Spec = field(default_factory=Uec3Spec)
     gy521: Gy521Spec = field(default_factory=Gy521Spec)
     perfboard: PerfboardSpec = field(default_factory=PerfboardSpec)
+    led: LedSpec = field(default_factory=LedSpec)
+    switch: SwitchSpec = field(default_factory=SwitchSpec)
 
 
 # --------------------------------------------------------------------------- rules
@@ -139,6 +162,26 @@ class Rules:
     fin_length: float = 6.0
     wire_notch_depth: float = 8.0
     sill_height: float = 6.0
+    # lid
+    led_tube_od: float = 7.5
+    led_bore: float = 5.1
+    plunger_hole: float = 6.0
+    plunger_shaft: float = 5.6
+    plunger_flange: float = 7.0
+    plunger_flange_thickness: float = 1.0
+    plunger_cavity: float = 7.4
+    plunger_proud: float = 0.5
+    socket_wall: float = 0.9
+    socket_fit: float = 0.1  # tactile switch press-fit in its square pocket
+    hook_width: float = 4.0
+    hook_leg: float = 1.2
+    hook_slot_depth: float = 1.2
+    hook_slot_height: float = 1.8
+    hook_clearance: float = 0.2
+    backer_rib: float = 1.5
+    backer_gap: float = 0.3
+    skirt: float = 1.2
+    skirt_height: float = 2.0
 
 
 DEFAULT_RULES = Rules()
@@ -241,6 +284,16 @@ class Layout:
     holder_fin_xs: tuple[float, ...]
     wire_notch: Box
     tie_anchor: Box
+    # lid features
+    button_xy: tuple[float, float]
+    button_socket: Box
+    switch_body: Box  # tactile switch body as fitted
+    led_xy: tuple[float, float]
+    led_tube: Box
+    usb_backer_rib: Box
+    hook_ys: tuple[float, ...]
+    hook_slots: tuple[Box, ...]
+    axis_mark_xy: tuple[float, float]
     violations: list[Violation]
 
     @property
@@ -398,6 +451,47 @@ def compute_layout(parts: Parts = LISTING_PARTS, rules: Rules = DEFAULT_RULES) -
     anchor_x0 = x_of(bulkhead_front_d) + r.boss_radius + r.boss_inset + 1.5
     tie_anchor = Box(anchor_x0, anchor_x0 + 6.0, y_left - 6.8, y_left - 2.8, z0, z0 + 4.0)
 
+    # --- lid features
+    sw, led = parts.switch, parts.led
+    socket_half = r.plunger_cavity / 2 + r.socket_wall
+    boss_max_x = boss_x + r.boss_radius
+    feature_x_min = boss_max_x + r.boss_gap + socket_half
+    feature_x_max = keepout.x0 - socket_half
+    feature_x = (feature_x_min + feature_x_max) / 2
+    button_y = -(p.width / 2 + r.boss_gap + socket_half)
+    switch_top = lid_underside - (r.plunger_flange_thickness + sw.actuator_height)  # flange rests on the actuator
+    switch_body = Box(
+        feature_x - sw.body / 2, feature_x + sw.body / 2, button_y - sw.body / 2, button_y + sw.body / 2,
+        switch_top - sw.body_height, switch_top,
+    )
+    button_socket = Box(
+        feature_x - socket_half, feature_x + socket_half, button_y - socket_half, button_y + socket_half,
+        switch_body.z0, lid_underside,
+    )
+    led_y = p.width / 2 + r.boss_gap + r.led_tube_od / 2
+    led_flange_top = height - led.height + led.flange
+    led_tube = Box(
+        feature_x - r.led_tube_od / 2, feature_x + r.led_tube_od / 2,
+        led_y - r.led_tube_od / 2, led_y + r.led_tube_od / 2,
+        led_flange_top, lid_underside,
+    )
+    usb_backer_rib = Box(
+        usb_receptacle.x0 - r.backer_gap - r.backer_rib, usb_receptacle.x0 - r.backer_gap,
+        uec3_y - 4.0, uec3_y + 4.0,
+        pcb_top + 1.2, lid_underside,
+    )
+    hook_y = inner_width / 2 - r.fit - r.skirt - r.hook_width / 2  # outboard: clear of the USB-C recess
+    hook_ys = (hook_y, -hook_y)
+    slot_z1 = lid_underside - 0.8
+    hook_slots = tuple(
+        Box(
+            front_inner_x - 0.01, front_inner_x + r.hook_slot_depth,
+            y - r.hook_width / 2 - 2 * r.hook_clearance, y + r.hook_width / 2 + 2 * r.hook_clearance,
+            slot_z1 - r.hook_slot_height, slot_z1,
+        )
+        for y in hook_ys
+    )
+
     # --- rule checks
     violations: list[Violation] = []
     screws = {
@@ -438,6 +532,8 @@ def compute_layout(parts: Parts = LISTING_PARTS, rules: Rules = DEFAULT_RULES) -
         violations.append(
             Violation("Lid bosses clear of wire channel", f"boss edge {boss_y + r.boss_radius:.2f} > {y_left - channel:.2f}")
         )
+    if feature_x_min > feature_x_max + 1e-9:
+        violations.append(Violation("Lid button/LED placement", "no room between the lid bosses and the Antenna Keep-out"))
     if length > r.bed_length:
         violations.append(Violation("Fits the print bed", f"{length:.1f} mm > {r.bed_length:.1f} mm"))
 
@@ -482,5 +578,14 @@ def compute_layout(parts: Parts = LISTING_PARTS, rules: Rules = DEFAULT_RULES) -
         holder_fin_xs=holder_fin_xs,
         wire_notch=wire_notch,
         tie_anchor=tie_anchor,
+        button_xy=(feature_x, button_y),
+        button_socket=button_socket,
+        switch_body=switch_body,
+        led_xy=(feature_x, led_y),
+        led_tube=led_tube,
+        usb_backer_rib=usb_backer_rib,
+        hook_ys=hook_ys,
+        hook_slots=hook_slots,
+        axis_mark_xy=gy521_pcb.center[:2],
         violations=violations,
     )

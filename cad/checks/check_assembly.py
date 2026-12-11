@@ -96,6 +96,9 @@ def plant(placed, name: str, layout):
             shape = bd.Pos(layout.keepout.x0 + 5.0 - layout.holder.x1, 0, 0) * shape
         if name == "uec3-into-wall" and component == "uec3":
             shape = bd.Pos(1.0, 0, 0) * shape
+        if name == "lid-forward" and component == "lid":
+            # hooks overrun their 0.2 mm slot clearance
+            shape = bd.Pos(0.5, 0, 0) * shape
         moved.append((component, label, shape))
     if name == "wall-near-antenna":
         a = layout.antenna
