@@ -112,8 +112,8 @@ class Rules:
     keepout_plastic: float = 5.0  # ADR-0003 engineering judgement
     wire_solder: float = 1.5  # room under pin tips for soldered wires
     headroom: float = 1.0  # tallest part -> lid underside
-    usb_gap_to_wall: float = 0.2
-    usb_port_wall: float = 0.6  # wall left at the port so slim plugs seat fully
+    usb_gap_to_wall: float = 0.1
+    usb_port_wall: float = 0.8  # thinnest printable wall (2 beads of 0.4); slim plugs still seat
     usb_window: tuple[float, float] = (9.6, 4.0)
     usb_recess: tuple[float, float] = (13.0, 7.5)
     front_wall_above_recess: float = 0.8
@@ -124,12 +124,21 @@ class Rules:
     bulkhead: float = 2.4
     boss_radius: float = 3.25
     boss_inset: float = 0.85
+    boss_gap: float = 0.8  # perfboard edge -> lid boss: an FDM-printable gap
     pilot_diameter: float = 2.5  # M3 self-tapping into PLA
     screw_clearance: float = 3.4
     screw_core: float = 2.4
     rail: float = 1.2
     foam_tape: float = 1.0
     bed_length: float = 150.0
+    post_diameter: float = 6.0  # GY-521 posts
+    locator_lip: float = 1.5  # perfboard corner locators: lip beyond the board
+    locator_shelf: float = 1.8  # ... and shelf under the board corner (keep the corner holes unsoldered)
+    crush_rib_radius: float = 0.6
+    crush_rib_bite: float = 0.2  # interference with the holder side
+    fin_length: float = 6.0
+    wire_notch_depth: float = 8.0
+    sill_height: float = 6.0
 
 
 DEFAULT_RULES = Rules()
@@ -220,9 +229,23 @@ class Layout:
     gy521_post_top: float
     perfboard: Box  # board only
     perfboard_parts: Box  # board + parts envelope (metal for the keep-out)
+    perfboard_locators: tuple[Box, ...]
     holder: Box
     lid_bosses: tuple[tuple[float, float], ...]
+    # tub retention features
+    uec3_front_pad: Box
+    uec3_module_pad: Box
+    uec3_side_rails: tuple[Box, ...]
+    gy521_rest_pad: Box
+    holder_rib_xs: tuple[float, ...]
+    holder_fin_xs: tuple[float, ...]
+    wire_notch: Box
+    tie_anchor: Box
     violations: list[Violation]
+
+    @property
+    def uec3_supports(self) -> tuple[Box, ...]:
+        return (self.uec3_front_pad, self.uec3_module_pad, *self.uec3_side_rails)
 
 
 # --------------------------------------------------------------------------- the rules engine
@@ -321,9 +344,59 @@ def compute_layout(parts: Parts = LISTING_PARTS, rules: Rules = DEFAULT_RULES) -
 
     holder = Box(*x_span(holder_front_d, holder_rear_d), y_right + r.fit, y_right + r.fit + h.width, z0, z0 + h.height)
 
-    boss_y = p.width / 2 + 0.5 + r.boss_radius
+    boss_y = p.width / 2 + r.boss_gap + r.boss_radius
     boss_x = x_of(bulkhead_front_d - r.boss_inset)
     lid_bosses = ((boss_x, boss_y), (boss_x, -boss_y))
+
+    # --- tub retention features
+    pad_clear_of_antenna_x = antenna.x1 + r.keepout_plastic + 0.5
+    uec3_front_pad = Box(
+        uec3_module.x1 + 0.5, front_inner_x,
+        uec3_y - 7.5, uec3_y + 7.5,
+        z0, pcb_bottom - r.foam_tape,
+    )
+    uec3_module_pad = Box(
+        pad_clear_of_antenna_x, uec3_module.x1 - 1.0,
+        uec3_y - 6.0, uec3_y + 6.0,
+        z0, uec3_module.z0 - 0.2,
+    )
+    rail_y0 = uec3_pcb.y1 + r.fit
+    rail_segments_d = ((1.0, 6.0), (11.0, antenna_root_d - r.keepout_plastic - 0.5))
+    uec3_side_rails = tuple(
+        Box(*x_span(d_front, d_rear), rail_y0, rail_y0 + r.rail, z0, pcb_top + 1.0) for d_front, d_rear in rail_segments_d
+    )
+    gy521_rest_pad = Box(
+        gy_cx - 6.0, gy_cx + 6.0,
+        gy521_pcb.y0 + 3.2, gy521_pcb.y0 + 7.0,
+        z0, gy_post_top,
+    )
+
+    half_perf = p.width / 2
+    perfboard_locators = []
+    for side in (1, -1):
+        inner_y, outer_y = side * (half_perf - r.locator_shelf), side * (half_perf + r.locator_lip)
+        perfboard_locators.append(
+            Box(perfboard.x1 - r.locator_shelf, perfboard.x1 + r.locator_lip, min(inner_y, outer_y), max(inner_y, outer_y), z0, perfboard.z1 + 1.0)
+        )
+        # rear locators: shelf + lip toward the bulkhead only; the lid bosses sit beside them
+        rear_inner_y = side * (half_perf - r.locator_shelf)
+        rear_outer_y = side * half_perf
+        perfboard_locators.append(
+            Box(x_of(bulkhead_front_d), perfboard.x0 + r.locator_shelf, min(rear_inner_y, rear_outer_y), max(rear_inner_y, rear_outer_y), z0, perfboard.z1 + 1.0)
+        )
+
+    holder_cx = holder.center[0]
+    holder_rib_xs = (holder_cx - h.length / 3, holder_cx, holder_cx + h.length / 3)
+    holder_fin_xs = (holder_cx - h.length / 4, holder_cx + h.length / 4)
+
+    # the notch bites 0.5 mm into the left lid boss so no sliver of bulkhead is left between them
+    wire_notch = Box(
+        x_of(bulkhead_rear_d) - 0.5, x_of(bulkhead_front_d) + 0.5,
+        boss_y + r.boss_radius - 0.5, y_left,
+        lid_underside - r.wire_notch_depth, lid_underside + 0.5,
+    )
+    anchor_x0 = x_of(bulkhead_front_d) + r.boss_radius + r.boss_inset + 1.5
+    tie_anchor = Box(anchor_x0, anchor_x0 + 6.0, y_left - 6.8, y_left - 2.8, z0, z0 + 4.0)
 
     # --- rule checks
     violations: list[Violation] = []
@@ -398,7 +471,16 @@ def compute_layout(parts: Parts = LISTING_PARTS, rules: Rules = DEFAULT_RULES) -
         gy521_post_top=gy_post_top,
         perfboard=perfboard,
         perfboard_parts=perfboard_parts,
+        perfboard_locators=tuple(perfboard_locators),
         holder=holder,
         lid_bosses=lid_bosses,
+        uec3_front_pad=uec3_front_pad,
+        uec3_module_pad=uec3_module_pad,
+        uec3_side_rails=uec3_side_rails,
+        gy521_rest_pad=gy521_rest_pad,
+        holder_rib_xs=holder_rib_xs,
+        holder_fin_xs=holder_fin_xs,
+        wire_notch=wire_notch,
+        tie_anchor=tie_anchor,
         violations=violations,
     )

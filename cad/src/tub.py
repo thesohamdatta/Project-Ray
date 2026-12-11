@@ -14,14 +14,18 @@ from cad import model
 from bd_materials import plastics
 from bd_materials.processes import fdm
 
-from geometry import span_block, x_slot
+from geometry import block, span_block, x_prism, x_slot, z_cylinder
 from layout import Layout, compute_layout
 
 LAYOUT = compute_layout()
 
-SILL_HEIGHT = 6.0  # back sill above the floor: stops the holder sliding out, clears the cover
 ELEPHANT_FOOT = 0.4
 TUB_COLOR = "#2b3440"
+USB_RECESS_CHAMFER = 2.0
+GY521_PILOT_DEPTH = 8.0
+LID_PILOT_DEPTH = 12.0
+FIN_FREE_EDGE_Z = 7.0  # above the floor: wires run along the channel floor under the fins
+TIE_TUNNEL = (3.0, 2.5)  # zip-tie tunnel (along X, height)
 
 
 def tub_shell(layout: Layout):
@@ -44,23 +48,85 @@ def tub_shell(layout: Layout):
     back_opening = span_block(
         layout.back_outer_x - 1.0, layout.back_inner_x + 0.01,
         -half_inner, half_inner,
-        layout.floor_top + SILL_HEIGHT, above,
+        layout.floor_top + r.sill_height, above,
     )
 
     usb_y, usb_z = layout.usb_center
     window_w, window_h = r.usb_window
     recess_w, recess_h = r.usb_recess
     usb_window = x_slot(layout.front_inner_x - 0.1, layout.front_outer_x + 0.1, usb_y, usb_z, window_w, window_h, window_h / 2)
-    usb_recess = x_slot(
+    usb_recess = x_prism(
         layout.front_inner_x + r.usb_port_wall, layout.front_outer_x + 0.1,
-        usb_y, usb_z, recess_w, recess_h, 2.0,
+        chamfered_rectangle(usb_y, usb_z, recess_w, recess_h, USB_RECESS_CHAMFER),
     )
 
     return body - [electronics_bay, holder_bay, lid_step, back_opening, usb_window, usb_recess]
 
 
+def chamfered_rectangle(center_y: float, center_z: float, width: float, height: float, chamfer: float):
+    """(y, z) outline of a rectangle with 45° corners: its roof corners print without support."""
+    y0, y1 = center_y - width / 2, center_y + width / 2
+    z0, z1 = center_z - height / 2, center_z + height / 2
+    return [
+        (y0 + chamfer, z0), (y1 - chamfer, z0), (y1, z0 + chamfer), (y1, z1 - chamfer),
+        (y1 - chamfer, z1), (y0 + chamfer, z1), (y0, z1 - chamfer), (y0, z0 + chamfer),
+    ]
+
+
+def retention_features(layout: Layout):
+    """Solids added to the shell: µEC3 pocket, GY-521 posts, perfboard locators, bosses, ribs, fins, tie anchor."""
+    r = layout.rules
+    z0 = layout.floor_top
+    sink = 0.01  # overlap into the floor/walls so every feature fuses
+
+    features = [block(layout.uec3_front_pad, "uec3_front_pad"), block(layout.uec3_module_pad, "uec3_module_pad")]
+    features += [block(rail, "uec3_side_rail") for rail in layout.uec3_side_rails]
+
+    features += [z_cylinder(x, y, z0 - sink, layout.gy521_post_top, r.post_diameter) for x, y in layout.gy521_holes]
+    features.append(block(layout.gy521_rest_pad, "gy521_rest_pad"))
+
+    features += [z_cylinder(x, y, z0 - sink, layout.lid_underside, 2 * r.boss_radius) for x, y in layout.lid_bosses]
+
+    pocket = layout.perfboard
+    board_cut = span_block(pocket.x0 - r.fit, pocket.x1 + r.fit, pocket.y0 - r.fit, pocket.y1 + r.fit, pocket.z0, layout.envelope.height)
+    features += [block(locator, "perfboard_locator") - board_cut for locator in layout.perfboard_locators]
+
+    rib_y = -layout.inner_width / 2 + r.fit + r.crush_rib_bite - r.crush_rib_radius
+    rib_top = z0 + layout.parts.holder.height - 3.0
+    features += [z_cylinder(x, rib_y, z0 - sink, rib_top, 2 * r.crush_rib_radius) for x in layout.holder_rib_xs]
+
+    y_wall = layout.inner_width / 2 + sink
+    y_free = layout.holder.y1 + 0.1
+    fin_depth = y_wall - y_free
+    free_bottom = z0 + FIN_FREE_EDGE_Z
+    fin_profile = [(y_free, free_bottom), (y_wall, free_bottom - fin_depth), (y_wall, layout.envelope.height), (y_free, layout.envelope.height)]
+    features += [x_prism(x - r.fin_length / 2, x + r.fin_length / 2, fin_profile) for x in layout.holder_fin_xs]
+
+    anchor = layout.tie_anchor
+    tunnel_x = anchor.center[0]
+    tunnel = span_block(tunnel_x - TIE_TUNNEL[0] / 2, tunnel_x + TIE_TUNNEL[0] / 2, anchor.y0 - 1, anchor.y1 + 1, z0 - 1, z0 + TIE_TUNNEL[1])
+    features.append(block(anchor, "tie_anchor") - tunnel)
+    return features
+
+
+def retention_cuts(layout: Layout):
+    """Pilot holes for the M3 self-tapping screws and the bulkhead wire notch."""
+    r = layout.rules
+    cuts = [
+        z_cylinder(x, y, layout.gy521_post_top - GY521_PILOT_DEPTH, layout.gy521_post_top + 1.0, r.pilot_diameter)
+        for x, y in layout.gy521_holes
+    ]
+    cuts += [
+        z_cylinder(x, y, layout.lid_underside - LID_PILOT_DEPTH, layout.lid_underside + 1.0, r.pilot_diameter)
+        for x, y in layout.lid_bosses
+    ]
+    cuts.append(block(layout.wire_notch, "wire_notch"))
+    return cuts
+
+
 def tub_shape(layout: Layout):
-    tub = tub_shell(layout)
+    tub = bd.Part() + [tub_shell(layout), *retention_features(layout)]
+    tub = tub - retention_cuts(layout)
     tub.label = "tub"
     tub.material = plastics.pla(process=fdm(layer_height_mm=0.2))
     tub.color = TUB_COLOR

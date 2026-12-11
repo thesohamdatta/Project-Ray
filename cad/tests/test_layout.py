@@ -25,9 +25,11 @@ def test_listing_parts_pass_every_layout_rule():
     assert layout.violations == []
 
 
-def test_listing_envelope_matches_the_prototype():
+def test_listing_envelope():
+    # prototype gave 139.14 with a 0.2 mm USB gap; the printable 0.8 mm port wall moved the
+    # board to 0.1 mm: 2 + 0.1 + 24 + 5 + 15 + 1 + 15.24 + 1 + 2.4 + 0.3 + 68 + 3 + 2
     layout = compute_layout(LISTING_PARTS, DEFAULT_RULES)
-    assert layout.envelope.length == pytest.approx(139.14, abs=0.01)
+    assert layout.envelope.length == pytest.approx(139.04, abs=0.01)
     assert layout.envelope.width == pytest.approx(55.6, abs=0.01)
     assert layout.envelope.height == pytest.approx(24.0)
 
@@ -49,7 +51,7 @@ def test_front_exit_leads_drop_the_wire_channel_and_lead_gap():
     layout = compute_layout(front, DEFAULT_RULES)
     assert layout.violations == []
     assert layout.envelope.width == pytest.approx(52.6, abs=0.01)
-    assert layout.envelope.length == pytest.approx(136.44, abs=0.01)
+    assert layout.envelope.length == pytest.approx(136.34, abs=0.01)
 
 
 def test_a_gy521_reaching_past_the_antenna_root_is_metal_in_the_keepout():
@@ -80,3 +82,43 @@ def test_gy521_posts_follow_its_header_direction(direction, post_top):
     layout = compute_layout(parts, DEFAULT_RULES)
     assert layout.gy521_post_top == pytest.approx(post_top)
     assert layout.violations == []
+
+
+def test_uec3_supports_keep_plastic_5_mm_from_the_antenna():
+    layout = compute_layout(LISTING_PARTS, DEFAULT_RULES)
+    supports = layout.uec3_supports
+    assert len(supports) >= 3
+    for support in supports:
+        assert support.distance_to(layout.antenna) >= 5.0
+
+
+def test_front_pad_stops_the_uec3_being_pulled_out_by_a_usb_cable():
+    layout = compute_layout(LISTING_PARTS, DEFAULT_RULES)
+    pad, module = layout.uec3_front_pad, layout.uec3_module
+    assert 0.0 < pad.x0 - module.x1 <= 1.0  # pad sits just in front of the module's front face
+    assert pad.z1 > module.z0  # and overlaps it in height, so the module hits it
+    assert pad.z1 == pytest.approx(layout.uec3_pcb.z0 - DEFAULT_RULES.foam_tape)
+
+
+def test_gy521_posts_sit_under_its_holes_and_hold_it_square_to_the_walls():
+    layout = compute_layout(LISTING_PARTS, DEFAULT_RULES)
+    (x_a, y_a), (x_b, y_b) = layout.gy521_holes
+    assert y_a == pytest.approx(y_b)  # hole line parallel to the X (Front) axis
+    assert abs(x_a - x_b) == pytest.approx(15.24)
+    assert layout.gy521_pcb.x0 > layout.antenna.x1  # whole board ahead of the antenna root
+
+
+def test_perfboard_locators_leave_a_printable_gap_to_the_lid_bosses():
+    # Xometry FDM guideline: gaps under 0.762 mm fuse or close up
+    layout = compute_layout(LISTING_PARTS, DEFAULT_RULES)
+    boss_radius = DEFAULT_RULES.boss_radius
+    for locator in layout.perfboard_locators:
+        for x, y in layout.lid_bosses:
+            boss = type(locator)(x - boss_radius, x + boss_radius, y - boss_radius, y + boss_radius, locator.z0, locator.z1)
+            assert locator.distance_to(boss) >= 0.762
+
+
+def test_wire_notch_leaves_a_printable_boss_wall_around_the_pilot():
+    layout = compute_layout(LISTING_PARTS, DEFAULT_RULES)
+    _, boss_y = max(layout.lid_bosses, key=lambda xy: xy[1])
+    assert layout.wire_notch.y0 - (boss_y + DEFAULT_RULES.pilot_diameter / 2) >= 0.8

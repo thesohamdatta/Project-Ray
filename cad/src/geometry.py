@@ -26,3 +26,14 @@ def x_slot(x0: float, x1: float, center_y: float, center_z: float, width: float,
     corner = min(radius, width / 2 - 0.01, height / 2 - 0.01)
     slot = bd.fillet(slot.edges().filter_by(bd.Axis.X), corner)
     return bd.Pos((x0 + x1) / 2, center_y, center_z) * slot
+
+
+def z_cylinder(x: float, y: float, z0: float, z1: float, diameter: float):
+    """A vertical cylinder from z0 to z1 (posts, bosses, pilot holes, ribs)."""
+    return bd.Pos(x, y, z0) * bd.Cylinder(diameter / 2, z1 - z0, align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN))
+
+
+def x_prism(x0: float, x1: float, profile_yz: list[tuple[float, float]]):
+    """A prism along X from a (y, z) outline, for chamfered fins and hooks."""
+    face = bd.Plane.YZ.offset(x0) * bd.make_face(bd.Polyline(*profile_yz, close=True))
+    return bd.extrude(face, x1 - x0, dir=(1, 0, 0))

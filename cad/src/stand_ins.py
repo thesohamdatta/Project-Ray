@@ -9,7 +9,7 @@ import build123d as bd
 from cad import model
 from cad.build123d import materials
 
-from geometry import block
+from geometry import block, z_cylinder
 from layout import PITCH, Box, Layout, compute_layout
 
 LAYOUT = compute_layout()
@@ -68,6 +68,53 @@ def holder_shape(layout: Layout):
     return bd.Compound(children=[holder], label="aa_holder")
 
 
+def gy521_shape(layout: Layout):
+    """GY-521: PCB with Ø3 holes, MPU-6050 + parts on top, 8-pin header pointing down (LISTING)."""
+    g = layout.parts.gy521
+    pcb_box = layout.gy521_pcb
+    holes = [z_cylinder(x, y, pcb_box.z0 - 0.1, pcb_box.z1 + 0.1, g.hole_diameter) for x, y in layout.gy521_holes]
+    pcb = block(pcb_box, "gy521_pcb") - holes
+    pcb.label = "gy521_pcb"
+    pcb.material = materials.soldermask("blue")
+    pcb.color = SOLDERMASK_BLUE
+
+    hole_x = [x for x, _ in layout.gy521_holes]
+    parts_box = Box(
+        min(hole_x) + 3.0, max(hole_x) - 3.0,
+        pcb_box.y0 + 3.0, pcb_box.y1 - 1.0,
+        pcb_box.z1, pcb_box.z1 + g.parts,
+    )
+    parts = block(parts_box, "gy521_parts", "#202020")
+
+    pin_xs = [pcb_box.center[0] + (i - 3.5) * PITCH for i in range(8)]
+    pins_y = layout.gy521_pins_y
+    plastic = block(
+        Box(min(pin_xs) - PITCH / 2, max(pin_xs) + PITCH / 2, pins_y - PITCH / 2, pins_y + PITCH / 2, pcb_box.z0 - 2.5, pcb_box.z0),
+        "gy521_header_plastic",
+        "#111111",
+    )
+    pins = [
+        block(Box(x - 0.32, x + 0.32, pins_y - 0.32, pins_y + 0.32, pcb_box.z0 - g.pins_length, pcb_box.z1 + 1.5), "gy521_pin", METAL)
+        for x in pin_xs
+    ]
+    return bd.Compound(children=[pcb, parts, plastic, *pins], label="gy521")
+
+
+def gy521_screws_shape(layout: Layout):
+    """Two M3 self-tapping screws (core Ø2.4, pan head Ø5.5 × 2) through the GY-521 into its posts."""
+    r = layout.rules
+    top = layout.gy521_pcb.z1
+    screws = []
+    for x, y in layout.gy521_holes:
+        shank = z_cylinder(x, y, layout.gy521_post_top - 7.0, top, r.screw_core)
+        head = z_cylinder(x, y, top, top + 2.0, 5.5)
+        screw = shank + head
+        screw.label = "m3_screw"
+        screw.color = METAL
+        screws.append(screw)
+    return bd.Compound(children=screws, label="gy521_screws")
+
+
 def perfboard_shape(layout: Layout):
     """Power perfboard: board plus an inset envelope for MCP1825S (flat), 1N5819 and caps."""
     board = block(layout.perfboard, "perfboard_board")
@@ -101,7 +148,19 @@ def perfboard():
     return perfboard_shape(LAYOUT)
 
 
+@model
+def gy521():
+    return gy521_shape(LAYOUT)
+
+
+@model
+def gy521_screws():
+    return gy521_screws_shape(LAYOUT)
+
+
 if __name__ == "__main__":
     uec3()
     aa_holder()
     perfboard()
+    gy521()
+    gy521_screws()
