@@ -3,6 +3,7 @@
 #include <NimBLEDevice.h>
 
 #include "config.h"
+#include "orientation_packet.h"
 
 namespace project_ray {
 
@@ -59,7 +60,8 @@ void BleLink::begin() {
 bool BleLink::isConnected() const { return g_client_connected; }
 
 bool BleLink::notifyOrientation(const uint8_t* packet, std::size_t length) {
-  if (!g_client_connected || g_orientation_char == nullptr) {
+  if (!g_client_connected || g_orientation_char == nullptr ||
+      packet == nullptr || length != kOrientationPacketSize) {
     return false;
   }
   g_orientation_char->setValue(packet, length);

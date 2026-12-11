@@ -27,6 +27,28 @@ def test_rate_metrics_counts_drops_and_mean_rate() -> None:
     assert metrics.max_delta_ms == pytest.approx(40.0)
 
 
+def test_rate_metrics_confirms_contiguous_50_hz_capture() -> None:
+    rows = [
+        CsvPacketRow(
+            pc_ts_ns=index * 20_000_000,
+            seq=index,
+            ts_ms=index * 20,
+            q0=1.0,
+            q1=0.0,
+            q2=0.0,
+            q3=0.0,
+            status=3,
+        )
+        for index in range(11)
+    ]
+
+    metrics = compute_rate_metrics(rows)
+
+    assert metrics.mean_rate_hz == pytest.approx(50.0)
+    assert metrics.dropped_count == 0
+    assert metrics.max_delta_ms == pytest.approx(20.0)
+
+
 def test_drift_metrics_unwraps_yaw_and_measures_stationary_drift() -> None:
     import math
 
