@@ -1,0 +1,63 @@
+# Project Ray agent context
+
+Read this file before changing the repository.
+
+## Purpose
+
+Project Ray is a battery-powered 6-DOF motion-tracking prototype. The intended system is an ESP32-C3 Sensor Node with an MPU-6050, streaming fixed-size Orientation Packets over BLE to a Python bridge and Three.js Live Viewer. The repository also contains a parametric build123d enclosure.
+
+## Repository map
+
+- `firmware/`: PlatformIO firmware and native C++ tests.
+- `viewer/`: Python BLE/mock bridge, CSV logger, metrics analyzer, and tests.
+- `viewer/web/`: Three.js viewer and pure transform tests.
+- `cad/`: build123d enclosure source, checks, and STEP/STL exports.
+- `docs/`: ADRs, research, wiring, power, and bench-verification documentation.
+- `docs/submission/`: evaluator-facing report, diagnosis, video script, checklist, AI provenance, and email draft.
+- `GLOSSARY.md`: authoritative domain vocabulary.
+
+## Fast verification
+
+```powershell
+cd viewer
+py -m pytest
+node --test web/transform.test.mjs
+```
+
+Firmware native tests:
+
+```powershell
+cd firmware
+py -m platformio test -e native
+```
+
+Viewer mock mode:
+
+```powershell
+cd viewer
+py -m project_ray_viewer.ble_bridge --mock --out logs/mock_run.csv
+```
+
+The mock bridge is a software demonstration and must be labeled as mock data. Stop it with Ctrl+C before analysis.
+
+## Current evidence status
+
+### Verified or implemented
+
+- Parametric enclosure source plus STEP/STL exports.
+- Wiring diagram and power-budget design documentation.
+- Orientation Packet layout and parser logic.
+- Firmware parser, calibration/orientation, packet, status, and configuration tests in the repository.
+- Python packet decoding, capture lifecycle, CSV logging, metrics, BLE/mock bridge, and analyzer modules.
+- Three.js orientation transforms and offline viewer mock mode.
+
+### Hardware-blocked or not yet measured
+
+- Live MPU-6050 sensor output was not obtained reliably from the supplied gyro.
+- Live BLE capture from the physical Sensor Node is therefore unverified.
+- Physical 5-minute rate and 10-minute Stationary Drift measurements are unavailable.
+- INA219 bench current readings are still placeholders in `docs/hardware/power-budget.md`.
+
+## Agent rules
+
+Keep physical measurements, simulated results, and design estimates in separate sections. Do not present mock captures or unit-test fixtures as hardware measurements. Preserve the project vocabulary in `GLOSSARY.md`. Prefer small, testable changes and run the relevant verification command after editing.

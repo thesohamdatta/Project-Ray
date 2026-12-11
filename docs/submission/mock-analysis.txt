@@ -1,0 +1,14 @@
+Software-only mock capture — not a physical sensor result
+
+Command:
+  $env:PYTHONPATH='src'; py -m project_ray_viewer.analyze logs/mock_demo.csv
+
+File: logs\mock_demo.csv
+Packets: 379 (dropped: 0)
+Duration: 10.53 s
+Mean Rate: 35.89 Hz
+Delta (mean / p95 / max): 27.86 / 33.11 / 35.30 ms
+Net Drift (R / P / Y): +2.144 / +0.000 / +0.000 deg
+Peak-to-Peak (R / P / Y): 60.000 / 0.000 / 0.000 deg
+
+Interpretation: this validates the analyzer and mock-to-viewer workflow only. It is not evidence of physical BLE rate, physical drift, or sensor accuracy.

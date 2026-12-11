@@ -30,7 +30,7 @@ inline constexpr float kTiltAlertThresholdDeg = 45.0f;
 inline constexpr int kAxisMapIndex[3] = {0, 1, 2};
 inline constexpr float kAxisMapSign[3] = {1.0f, 1.0f, 1.0f};
 
-// Hardware pinout (uEDesign uEC3 ESP32-C3; matches docs/hardware/wiring-diagram.md)
+// Hardware pinout (uEDesign uEC3 ESP32-C3; matched to current breadboard wiring)
 inline constexpr uint8_t kStatusLedPin = 6;
 inline constexpr uint8_t kCalibrateButtonPin = 10;
 inline constexpr uint8_t kI2cSdaPin = 8;

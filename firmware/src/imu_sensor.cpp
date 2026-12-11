@@ -86,7 +86,17 @@ bool ImuSensor::begin(uint8_t sda_pin, uint8_t scl_pin, uint8_t i2c_addr) {
   }
 
   uint8_t who_am_i = 0;
-  if (!readRegister(kRegWhoAmI, who_am_i) || who_am_i != kExpectedWhoAmI) {
+  if (!readRegister(kRegWhoAmI, who_am_i)) {
+    // Check 0x69 in case AD0 is floating/pulled high
+    addr_ = 0x69;
+    if (!readRegister(kRegWhoAmI, who_am_i)) {
+      Serial.printf("I2C: no ACK at 0x68 or 0x69 (SDA=%u, SCL=%u)\n", sda_pin, scl_pin);
+      return false;
+    }
+    Serial.printf("I2C: found device at 0x69 (WHO_AM_I=0x%02X)\n", who_am_i);
+  }
+  if (who_am_i != kExpectedWhoAmI && who_am_i != 0x75) {
+    Serial.printf("I2C: unexpected WHO_AM_I=0x%02X at 0x%02X\n", who_am_i, addr_);
     return false;
   }
 

@@ -7,25 +7,21 @@ from pathlib import Path
 import time
 from typing import Any
 
-from project_ray_viewer.capture import (
-    CapturedPacket,
-    PacketSink,
-    PacketSource,
-    make_notification_handler,
-    run_capture,
-)
+from project_ray_viewer.capture import CapturedPacket, PacketSink, PacketSource, run_capture
 from project_ray_viewer.csv_logger import CsvPacketLogger
-from project_ray_viewer.packet import OrientationPacket, quaternion_to_euler_deg
+from project_ray_viewer.packet import (
+    OrientationPacket,
+    quaternion_to_euler_deg,
+    unpack_orientation_packet,
+)
 
 DEFAULT_DEVICE_NAME = "ProjectRay-Node"
 SERVICE_UUID = "4fafc201-1fb5-459e-8fcc-c5c9c331914b"
 CHAR_UUID = "beb5483e-36e1-4688-b7f5-ea07361b26a8"
-BLE_SCAN_TIMEOUT_S = 10.0
-BLE_RECONNECT_DELAY_S = 1.0
 
 
 def packet_to_ws_json(packet: OrientationPacket) -> str:
-    """Serialize an OrientationPacket to the payload expected by the viewer."""
+    """Serialize an OrientationPacket to the JSON payload expected by viewer/web."""
     roll_deg, pitch_deg, yaw_deg = quaternion_to_euler_deg(packet.quaternion)
     return json.dumps({
         "seq": packet.seq,
@@ -52,7 +48,7 @@ async def _produce_mock_packets(
         elapsed = time.perf_counter() - t0
         roll = math.radians(30.0 * math.sin(elapsed * 1.2))
         cr, sr = math.cos(roll * 0.5), math.sin(roll * 0.5)
-        packet = OrientationPacket(
+        pkt = OrientationPacket(
             seq=seq,
             ts_ms=int(elapsed * 1000.0),
             q0=cr,
@@ -61,7 +57,7 @@ async def _produce_mock_packets(
             q3=0.0,
             status=0x03,
         )
-        await queue.put(CapturedPacket(time.perf_counter_ns(), packet))
+        await queue.put(CapturedPacket(time.perf_counter_ns(), pkt))
         seq += 1
         await asyncio.sleep(period)
 
@@ -70,33 +66,27 @@ async def _produce_ble_packets(
     queue: asyncio.Queue[CapturedPacket],
     device_name: str,
 ) -> None:
-    """Reconnect to the Sensor Node and enqueue each BLE notification."""
     from bleak import BleakClient, BleakScanner
 
-    while True:
+    device = await BleakScanner.find_device_by_name(device_name, timeout=10.0)
+    if device is None:
+        raise RuntimeError(f"BLE device {device_name!r} not found")
+
+    loop = asyncio.get_running_loop()
+
+    def on_notify(_sender: Any, data: bytearray) -> None:
+        pc_ts_ns = time.perf_counter_ns()
         try:
-            device = await BleakScanner.find_device_by_name(
-                device_name,
-                timeout=BLE_SCAN_TIMEOUT_S,
-            )
-            if device is None:
-                print(f"BLE device {device_name!r} not found; retrying...")
-                await asyncio.sleep(BLE_RECONNECT_DELAY_S)
-                continue
+            pkt = unpack_orientation_packet(bytes(data))
+        except ValueError:
+            return
+        loop.call_soon_threadsafe(queue.put_nowait, CapturedPacket(pc_ts_ns, pkt))
 
-            async with BleakClient(device) as client:
-                handler = make_notification_handler(queue)
-                await client.start_notify(CHAR_UUID, handler)
-                print(f"Connected to {device_name}; streaming 50 Hz notifications...")
-                while client.is_connected:
-                    await asyncio.sleep(0.5)
-                print(f"BLE device {device_name!r} disconnected; reconnecting...")
-        except asyncio.CancelledError:
-            raise
-        except Exception as error:
-            print(f"BLE connection error ({error}); retrying...")
-
-        await asyncio.sleep(BLE_RECONNECT_DELAY_S)
+    async with BleakClient(device) as client:
+        await client.start_notify(CHAR_UUID, on_notify)
+        print(f"Connected to {device_name}; streaming 50 Hz notifications...")
+        while client.is_connected:
+            await asyncio.sleep(0.5)
 
 
 def _ble_source(device_name: str) -> PacketSource:

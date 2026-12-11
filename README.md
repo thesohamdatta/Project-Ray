@@ -55,10 +55,10 @@ py -m http.server 8000 --directory viewer/web
 ```powershell
 cd viewer
 # Stream from Sensor Node (or pass --mock for synthetic 50 Hz packets without hardware)
-py -m project_ray_viewer.ble_bridge --mock --out logs/mock_run.csv
+$env:PYTHONPATH='src'; py -m project_ray_viewer.ble_bridge --mock --out logs/mock_run.csv
 
 # Analyze 5-min rate / 10-min Stationary Drift CSV log
-py -m project_ray_viewer.analyze logs/mock_run.csv
+$env:PYTHONPATH='src'; py -m project_ray_viewer.analyze logs/mock_run.csv
 ```
 
 ### CAD Enclosure & Hardware Docs

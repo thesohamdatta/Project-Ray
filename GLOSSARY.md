@@ -12,6 +12,10 @@ _Avoid_: Device, board, tracker, peripheral
 A fixed-size binary BLE GATT notification emitted by the **Sensor Node** at 50 Hz containing sequence number, device timestamp, and a unit quaternion.
 _Avoid_: Frame, sample, message, telemetry
 
+**Orientation Packet capture**:
+The process of receiving **Orientation Packets**, recording their PC arrival timestamps, and delivering them to the CSV log and **Live Viewer**.
+_Avoid_: pipeline, stream, feed
+
 **Startup Calibration**:
 The stationary 1–2 second routine at boot that averages raw gyroscope readings to remove zero-rate bias and aligns the initial quaternion to measured gravity.
 _Avoid_: Zeroing, homing, tare
