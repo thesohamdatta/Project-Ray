@@ -32,3 +32,40 @@ py -m platformio run -e esp32c3 -t upload
 cd viewer
 py -m pytest
 ```
+
+### Live Viewer 3D Frontend (Three.js + Node Tests)
+
+Run the pure math/transform unit tests:
+
+```powershell
+node --test viewer/web/transform.test.mjs
+```
+
+Serve `viewer/web` over HTTP (required for ES module imports) and open in a browser:
+
+```powershell
+py -m http.server 8000 --directory viewer/web
+```
+
+- **Offline `?mock=1` mode** (synthetic 30° roll/pitch/yaw test sequence): `http://localhost:8000/?mock=1`
+- **Live WebSocket mode** (connects to `ws://localhost:8765`, or override with `?ws=ws://host:port`): `http://localhost:8000/`
+
+### BLE Bridge & CSV Analysis CLI
+
+```powershell
+cd viewer
+# Stream from Sensor Node (or pass --mock for synthetic 50 Hz packets without hardware)
+py -m project_ray_viewer.ble_bridge --mock --out logs/mock_run.csv
+
+# Analyze 5-min rate / 10-min Stationary Drift CSV log
+py -m project_ray_viewer.analyze logs/mock_run.csv
+```
+
+### CAD Enclosure & Hardware Docs
+
+```powershell
+py -m pytest cad/tests/test_dimensions.py
+py cad/enclosure.py --out cad/out
+```
+
+See [cad/README.md](cad/README.md), [wiring-diagram.md](docs/hardware/wiring-diagram.md), [power-budget.md](docs/hardware/power-budget.md), and [bench-verification.md](docs/hardware/bench-verification.md).

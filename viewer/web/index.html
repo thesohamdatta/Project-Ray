@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Project Ray — Live Viewer</title>
+    <link rel="stylesheet" href="./style.css" />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.186.0/build/three.module.js",
+          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <div id="viewport"></div>
+
+    <div class="hud hud-top-left">
+      <div class="title">Project Ray — Live Viewer</div>
+      <div class="badge-row">
+        <span id="mode-badge" class="badge connecting">CONNECTING</span>
+        <span id="phase-label" class="meta"></span>
+      </div>
+      <div id="source-info" class="meta"></div>
+      <a id="mode-toggle" class="mode-link" href="?mock=1">Switch mode</a>
+    </div>
+
+    <div class="hud hud-top-right">
+      <div class="rpy-grid">
+        <span class="rpy-label">Roll (X)</span>
+        <span id="roll-value" class="rpy-value">+0.0°</span>
+        <span class="rpy-label">Pitch (Y)</span>
+        <span id="pitch-value" class="rpy-value">+0.0°</span>
+        <span class="rpy-label">Yaw (Z)</span>
+        <span id="yaw-value" class="rpy-value">+0.0°</span>
+      </div>
+      <div id="quat-readout" class="quat-readout">q=(1.000, 0.000, 0.000, 0.000) · seq 0</div>
+    </div>
+
+    <div class="hud hud-bottom-left">
+      <div class="legend-item">
+        <span class="swatch" style="background: #ff4444"></span>
+        <span>+X Forward (Body/World)</span>
+      </div>
+      <div class="legend-item">
+        <span class="swatch" style="background: #44dd66"></span>
+        <span>+Z Up (World +Y)</span>
+      </div>
+      <div class="legend-item">
+        <span class="swatch" style="background: #4488ff"></span>
+        <span>-Y Right (World +Z)</span>
+      </div>
+      <div style="margin-top: 4px">Drag to orbit · Scroll to zoom · R to reset camera</div>
+    </div>
+
+    <script type="module" src="./viewer.js"></script>
+  </body>
+</html>

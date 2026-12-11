@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 640" width="1120" height="640" font-family="Segoe UI, Arial, sans-serif">
+  <rect width="1120" height="640" fill="#0f172a"/>
+  <text x="28" y="38" fill="#f8fafc" font-size="20" font-weight="700">Project Ray — Sensor Node Wiring Schematic (3x AA + 1N5819 + MCP1825S-3302E + uEC3 + MPU-6050)</text>
+  <text x="28" y="60" fill="#94a3b8" font-size="13">Verify uEC3 3V3 / 5V / VBUS continuity with a multimeter before connecting battery + USB-C simultaneously.</text>
+
+  <!-- 3x AA Battery Holder -->
+  <rect x="30" y="100" width="170" height="120" rx="8" fill="#1e293b" stroke="#38bdf8" stroke-width="2"/>
+  <text x="115" y="128" fill="#38bdf8" font-size="14" font-weight="700" text-anchor="middle">3x AA Pack</text>
+  <text x="115" y="148" fill="#cbd5e1" font-size="12" text-anchor="middle">4.5 V fresh / 3.6 V sag</text>
+  <text x="115" y="168" fill="#cbd5e1" font-size="12" text-anchor="middle">Built-in Slide Switch</text>
+  <text x="186" y="135" fill="#f87171" font-size="12" text-anchor="end">SW_OUT (+)</text>
+  <text x="186" y="202" fill="#94a3b8" font-size="12" text-anchor="end">GND (-)</text>
+
+  <!-- 1N5819 Schottky -->
+  <rect x="250" y="110" width="120" height="50" rx="6" fill="#1e293b" stroke="#fbbf24" stroke-width="2"/>
+  <text x="310" y="133" fill="#fbbf24" font-size="13" font-weight="700" text-anchor="middle">1N5819</text>
+  <text x="310" y="150" fill="#cbd5e1" font-size="11" text-anchor="middle">Schottky (~0.33 V)</text>
+  <line x1="200" y1="135" x2="250" y2="135" stroke="#f87171" stroke-width="2.5"/>
+
+  <!-- Optional INA219 Tap -->
+  <rect x="250" y="185" width="120" height="55" rx="6" fill="#1e293b" stroke="#a78bfa" stroke-width="1.5" stroke-dasharray="5,4"/>
+  <text x="310" y="208" fill="#a78bfa" font-size="12" font-weight="700" text-anchor="middle">INA219 (Bench)</text>
+  <text x="310" y="226" fill="#cbd5e1" font-size="11" text-anchor="middle">Inline Vin+ / Vin-</text>
+
+  <!-- MCP1825S-3302E LDO -->
+  <rect x="420" y="95" width="190" height="145" rx="8" fill="#1e293b" stroke="#34d399" stroke-width="2"/>
+  <text x="515" y="122" fill="#34d399" font-size="14" font-weight="700" text-anchor="middle">MCP1825S-3302E</text>
+  <text x="515" y="140" fill="#cbd5e1" font-size="12" text-anchor="middle">3.3 V LDO (500 mA, TO-220)</text>
+  <text x="432" y="166" fill="#f87171" font-size="12">Pin 1: VIN</text>
+  <text x="432" y="192" fill="#94a3b8" font-size="12">Pin 2: GND</text>
+  <text x="598" y="166" fill="#34d399" font-size="12" text-anchor="end">Pin 3: VOUT (3.3 V)</text>
+  <text x="515" y="224" fill="#94a3b8" font-size="11" text-anchor="middle">Cin >= 1 uF | Cout >= 1 uF ceramic</text>
+  <line x1="370" y1="135" x2="420" y2="162" stroke="#f87171" stroke-width="2.5"/>
+
+  <!-- Common GND Bus -->
+  <line x1="200" y1="202" x2="420" y2="192" stroke="#64748b" stroke-width="2.5"/>
+  <line x1="420" y1="265" x2="980" y2="265" stroke="#64748b" stroke-width="2.5"/>
+  <line x1="420" y1="192" x2="420" y2="265" stroke="#64748b" stroke-width="2.5"/>
+
+  <!-- 3.3V Rail -->
+  <line x1="610" y1="162" x2="680" y2="162" stroke="#34d399" stroke-width="3"/>
+
+  <!-- uEDesign uEC3 -->
+  <rect x="680" y="95" width="230" height="320" rx="8" fill="#1e293b" stroke="#60a5fa" stroke-width="2"/>
+  <text x="795" y="122" fill="#60a5fa" font-size="15" font-weight="700" text-anchor="middle">uEDesign uEC3</text>
+  <text x="795" y="140" fill="#cbd5e1" font-size="12" text-anchor="middle">ESP32-C3-WROOM-02</text>
+  <text x="694" y="166" fill="#34d399" font-size="12">3V3</text>
+  <text x="694" y="196" fill="#94a3b8" font-size="12">GND</text>
+  <text x="694" y="236" fill="#e2e8f0" font-size="12">GPIO4 (I2C SDA)</text>
+  <text x="694" y="266" fill="#e2e8f0" font-size="12">GPIO5 (I2C SCL)</text>
+  <text x="694" y="306" fill="#e2e8f0" font-size="12">GPIO6 (Status LED)</text>
+  <text x="694" y="336" fill="#e2e8f0" font-size="12">GPIO9 (Calibrate BTN)</text>
+  <text x="694" y="366" fill="#fbbf24" font-size="12">GPIO7 (Spare Header)</text>
+  <text x="795" y="398" fill="#94a3b8" font-size="11" text-anchor="middle">USB-C (GPIO18/19) — Flash/Log Only</text>
+
+  <line x1="680" y1="196" x2="650" y2="196" stroke="#64748b" stroke-width="2"/>
+  <line x1="650" y1="196" x2="650" y2="265" stroke="#64748b" stroke-width="2"/>
+
+  <!-- MPU-6050 (GY-521) -->
+  <rect x="950" y="100" width="145" height="175" rx="8" fill="#1e293b" stroke="#f472b6" stroke-width="2"/>
+  <text x="1022" y="126" fill="#f472b6" font-size="14" font-weight="700" text-anchor="middle">MPU-6050</text>
+  <text x="1022" y="144" fill="#cbd5e1" font-size="11" text-anchor="middle">GY-521 (0x68, 400 kHz)</text>
+  <text x="962" y="172" fill="#34d399" font-size="12">VCC (3.3 V)</text>
+  <text x="962" y="198" fill="#94a3b8" font-size="12">GND</text>
+  <text x="962" y="226" fill="#e2e8f0" font-size="12">SDA</text>
+  <text x="962" y="252" fill="#e2e8f0" font-size="12">SCL</text>
+
+  <line x1="640" y1="162" x2="640" y2="75" stroke="#34d399" stroke-width="2"/>
+  <line x1="640" y1="75" x2="935" y2="75" stroke="#34d399" stroke-width="2"/>
+  <line x1="935" y1="75" x2="935" y2="168" stroke="#34d399" stroke-width="2"/>
+  <line x1="935" y1="168" x2="950" y2="168" stroke="#34d399" stroke-width="2"/>
+  <line x1="910" y1="232" x2="950" y2="222" stroke="#38bdf8" stroke-width="2"/>
+  <line x1="910" y1="262" x2="950" y2="248" stroke="#a78bfa" stroke-width="2"/>
+  <line x1="950" y1="194" x2="935" y2="194" stroke="#64748b" stroke-width="2"/>
+  <line x1="935" y1="194" x2="935" y2="265" stroke="#64748b" stroke-width="2"/>
+
+  <!-- Status LED & Tactile Button -->
+  <rect x="950" y="300" width="145" height="125" rx="8" fill="#1e293b" stroke="#94a3b8" stroke-width="1.5"/>
+  <text x="1022" y="324" fill="#f8fafc" font-size="13" font-weight="700" text-anchor="middle">User I/O</text>
+  <text x="962" y="350" fill="#e2e8f0" font-size="12">LED + 330R -> GND</text>
+  <text x="962" y="378" fill="#e2e8f0" font-size="12">Tactile BTN -> GND</text>
+  <text x="962" y="404" fill="#fbbf24" font-size="12">Spare Pin (GPIO7)</text>
+  <line x1="910" y1="302" x2="950" y2="346" stroke="#34d399" stroke-width="2"/>
+  <line x1="910" y1="332" x2="950" y2="374" stroke="#f59e0b" stroke-width="2"/>
+  <line x1="910" y1="362" x2="950" y2="400" stroke="#fbbf24" stroke-width="1.5" stroke-dasharray="4,3"/>
+
+  <!-- Legend / Notes -->
+  <rect x="30" y="455" width="1065" height="155" rx="8" fill="#1e293b" stroke="#334155" stroke-width="1.5"/>
+  <text x="48" y="482" fill="#f8fafc" font-size="14" font-weight="700">Engineering Notes (ADR-0001)</text>
+  <text x="48" y="506" fill="#cbd5e1" font-size="12">1. Reverse-Polarity Protection: 1N5819 Schottky (~0.33 V drop @ 100-340 mA) in series with the 3x AA holder switch.</text>
+  <text x="48" y="528" fill="#cbd5e1" font-size="12">2. Regulation &amp; Decoupling: MCP1825S-3302E (500 mA max, ~210 mV dropout) with >= 1 uF ceramic Cin and Cout close to pins.</text>
+  <text x="48" y="550" fill="#cbd5e1" font-size="12">3. I2C Pull-Ups: GY-521 includes onboard pull-ups to 3.3 V; firmware runs 9-clock SCL recovery at boot.</text>
+  <text x="48" y="572" fill="#cbd5e1" font-size="12">4. Safety: Keep battery switch OFF when flashing via USB-C unless multimeter confirms 3V3/VBUS isolation.</text>
+  <text x="48" y="594" fill="#cbd5e1" font-size="12">5. Live-Defence Readiness: GPIO7 is broken out to a 2.54 mm header pin for rapid peripheral/output addition.</text>
+</svg>
