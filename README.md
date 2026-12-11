@@ -1,4 +1,4 @@
-# Project Ray — Motion Sensor Prototype
+﻿# Project Ray — Motion Sensor Prototype
 
 Battery-powered 6-DOF motion-tracking prototype (**Sensor Node**) streaming live orientation over BLE at 50 Hz to a 1:1 3D **Live Viewer**.
 
@@ -6,7 +6,7 @@ Battery-powered 6-DOF motion-tracking prototype (**Sensor Node**) streaming live
 
 - `firmware/` — PlatformIO ESP32-C3 firmware (`Sensor Node`) and native PC unit tests
 - `viewer/` — Python `bleak` BLE receiver, CSV logger, metrics analyzer, and Three.js **Live Viewer**
-- `cad/` — Parameterized **CadQuery** enclosure scripts and `.step` exports
+- `cad/` — Parameterized **build123d** enclosure (layout rules, tub, lid, checks) and STEP/STL exports
 - `docs/` — Architecture Decision Records (`adr/`), technical research (`research/`), and hardware/wiring/power docs (`hardware/`)
 
 ## Build & Test Commands
@@ -64,8 +64,9 @@ py -m project_ray_viewer.analyze logs/mock_run.csv
 ### CAD Enclosure & Hardware Docs
 
 ```powershell
-py -m pytest cad/tests/test_dimensions.py
-py cad/enclosure.py --out cad/out
+py -m pytest cad/tests
+cad run cad/checks/check_assembly.py
+cad run cad/src/exports.py
 ```
 
 See [cad/README.md](cad/README.md), [wiring-diagram.md](docs/hardware/wiring-diagram.md), [power-budget.md](docs/hardware/power-budget.md), and [bench-verification.md](docs/hardware/bench-verification.md).

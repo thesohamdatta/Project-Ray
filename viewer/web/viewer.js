@@ -76,14 +76,23 @@ const worldAxes = new THREE.AxesHelper(2.2);
 worldAxes.position.set(0, 0.01, 0);
 scene.add(worldAxes);
 
-// Asymmetric 3D Sensor Node model (X = Forward, Y = Up, Z = Right)
+// Sensor Node model, to scale with the enclosure (cad/src/layout.py, listing values):
+// 139.04 x 55.6 x 24 mm tub; viewer frame X = Front (USB-C), Y = up, Z = right (= -Body Y).
+const ENCLOSURE_MM = { length: 139.04, width: 55.6, height: 24.0 };
+const MM = 1.6 / ENCLOSURE_MM.length; // viewer units per millimetre
+const USB_C_MM = { y: -11.8, z: 15.23 }; // Body Frame y, z of the USB-C port
+const LED_MM = { x: 17.25, y: 19.79 }; // Body Frame x, y of the status LED
+
 function createSensorNodeModel() {
   const group = new THREE.Group();
   group.position.set(0, MODEL_CENTER_Y, 0);
+  const length = ENCLOSURE_MM.length * MM;
+  const width = ENCLOSURE_MM.width * MM;
+  const height = ENCLOSURE_MM.height * MM;
 
   // Main enclosure body (elongated along +X forward)
   const bodyMesh = new THREE.Mesh(
-    new THREE.BoxGeometry(1.6, 0.52, 1.0),
+    new THREE.BoxGeometry(length, height, width),
     new THREE.MeshStandardMaterial({
       color: 0x2b3440,
       roughness: 0.45,
@@ -92,33 +101,34 @@ function createSensorNodeModel() {
   );
   group.add(bodyMesh);
 
-  // Top plate (+Y) to distinguish Top vs Bottom
+  // Electronics lid (+Y, front half) to distinguish Top vs Bottom
+  const lidLength = 65.4 * MM;
   const topPlate = new THREE.Mesh(
-    new THREE.BoxGeometry(1.48, 0.08, 0.88),
+    new THREE.BoxGeometry(lidLength, 0.02, width * 0.96),
     new THREE.MeshStandardMaterial({
       color: 0x4b5d73,
       roughness: 0.35,
       metalness: 0.25,
     }),
   );
-  topPlate.position.set(0, 0.3, 0);
+  topPlate.position.set(length / 2 - lidLength / 2, height / 2 + 0.01, 0);
   group.add(topPlate);
 
-  // Front nose / USB-C bezel (+X) to distinguish Front vs Back
+  // Front USB-C bezel (+X) to distinguish Front vs Back
   const frontBezel = new THREE.Mesh(
-    new THREE.BoxGeometry(0.14, 0.28, 0.54),
+    new THREE.BoxGeometry(0.04, 7.5 * MM, 13 * MM),
     new THREE.MeshStandardMaterial({
       color: 0xff7b29,
       roughness: 0.3,
       metalness: 0.15,
     }),
   );
-  frontBezel.position.set(0.84, 0, 0);
+  frontBezel.position.set(length / 2 + 0.02, (USB_C_MM.z - ENCLOSURE_MM.height / 2) * MM, -USB_C_MM.y * MM);
   group.add(frontBezel);
 
-  // Status LED dome (top-front-left)
+  // Status LED dome on the lid
   const statusLed = new THREE.Mesh(
-    new THREE.SphereGeometry(0.08, 16, 12),
+    new THREE.SphereGeometry(2.5 * MM, 16, 12),
     new THREE.MeshStandardMaterial({
       color: 0x3fb950,
       emissive: 0x2ea043,
@@ -126,7 +136,7 @@ function createSensorNodeModel() {
       roughness: 0.2,
     }),
   );
-  statusLed.position.set(0.55, 0.36, -0.25);
+  statusLed.position.set(LED_MM.x * MM, height / 2, -LED_MM.y * MM);
   group.add(statusLed);
 
   // Body Frame local axes attached to Sensor Node
