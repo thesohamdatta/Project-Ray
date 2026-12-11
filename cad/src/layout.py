@@ -129,7 +129,7 @@ class Rules:
     floor: float = 2.0
     lid: float = 2.0
     fit: float = 0.3  # per-side FDM clearance
-    corner_radius: float = 3.0
+    corner_radius: float = 4.0  # plan corners; keeps >= 1.1 mm wall at the square inner corners
     design_height: float = 24.0
     keepout_metal: float = 15.0  # Espressif HW guidelines: antenna clearance in the housing
     keepout_plastic: float = 5.0  # ADR-0003 engineering judgement
@@ -146,7 +146,7 @@ class Rules:
     perf_gap: float = 1.0
     bulkhead: float = 2.4
     boss_radius: float = 3.25
-    boss_inset: float = 0.85
+    boss_inset: float = 1.8  # boss centre ahead of the bulkhead: counterbores clear the lid's rear edge
     boss_gap: float = 0.8  # perfboard edge -> lid boss: an FDM-printable gap
     pilot_diameter: float = 2.5  # M3 self-tapping into PLA
     screw_clearance: float = 3.4
@@ -173,7 +173,7 @@ class Rules:
     plunger_proud: float = 0.5
     socket_wall: float = 0.9
     socket_fit: float = 0.1  # tactile switch press-fit in its square pocket
-    hook_width: float = 4.0
+    hook_width: float = 3.2
     hook_leg: float = 1.2
     hook_slot_depth: float = 1.2
     hook_slot_height: float = 1.8
@@ -182,6 +182,17 @@ class Rules:
     backer_gap: float = 0.3
     skirt: float = 1.2
     skirt_height: float = 2.0
+    # industrial-design details
+    holder_reveal: float = 0.5  # battery-section walls stand this far above the holder cover
+    top_chamfer: float = 0.8  # outer top edges
+    reveal_chamfer: float = 0.5  # V-groove shadow line at the lid parting line
+    lid_pad: float = 1.5  # screw pads under the lid so the heads sit flush
+    lid_pad_diameter: float = 7.4
+    counterbore_diameter: float = 6.2  # M3 pan head 5.5 x 2.0
+    screw_head_height: float = 2.0
+    led_well: tuple[float, float] = (9.0, 0.6)  # diameter, depth
+    button_well: tuple[float, float] = (11.0, 0.8)
+    plunger_travel_above_well: float = 1.0
 
 
 DEFAULT_RULES = Rules()
@@ -256,6 +267,9 @@ class Layout:
     channel_width: float
     floor_top: float
     lid_underside: float
+    holder_wall_top: float  # battery-section wall height (stepped silhouette)
+    boss_top: float  # lid bosses stop under the lid's screw pads
+    plunger_top: float
     # components
     uec3_center_y: float
     uec3_pcb: Box
@@ -480,7 +494,8 @@ def compute_layout(parts: Parts = LISTING_PARTS, rules: Rules = DEFAULT_RULES) -
         uec3_y - 4.0, uec3_y + 4.0,
         pcb_top + 1.2, lid_underside,
     )
-    hook_y = inner_width / 2 - r.fit - r.skirt - r.hook_width / 2  # outboard: clear of the USB-C recess
+    # slots stay on the straight part of the Front wall (clear of the plan-corner arc) and clear of the USB-C recess
+    hook_y = width / 2 - r.corner_radius - 0.7 - (r.hook_width / 2 + 2 * r.hook_clearance)
     hook_ys = (hook_y, -hook_y)
     slot_z1 = lid_underside - 0.8
     hook_slots = tuple(
@@ -552,6 +567,9 @@ def compute_layout(parts: Parts = LISTING_PARTS, rules: Rules = DEFAULT_RULES) -
         channel_width=channel,
         floor_top=z0,
         lid_underside=lid_underside,
+        holder_wall_top=min(z0 + h.height + r.holder_reveal, height),
+        boss_top=lid_underside - r.lid_pad,
+        plunger_top=height - r.button_well[1] + r.plunger_travel_above_well,
         uec3_center_y=uec3_y,
         uec3_pcb=uec3_pcb,
         uec3_module=uec3_module,

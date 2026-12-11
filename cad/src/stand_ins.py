@@ -172,12 +172,12 @@ def switch_shape(layout: Layout):
 
 
 def lid_screws_shape(layout: Layout):
-    """Two M3 self-tapping screws through the lid into the rear bosses."""
+    """Two M3 self-tapping screws through the lid's pads into the rear bosses, heads flush in counterbores."""
     r = layout.rules
-    top = layout.envelope.height
+    seat = layout.envelope.height - r.screw_head_height
     screws = []
     for x, y in layout.lid_bosses:
-        screw = z_cylinder(x, y, layout.lid_underside - 10.0, top, r.screw_core) + z_cylinder(x, y, top, top + 2.0, 5.5)
+        screw = z_cylinder(x, y, layout.boss_top - 8.0, seat, r.screw_core) + z_cylinder(x, y, seat, seat + r.screw_head_height, 5.5)
         screw.label, screw.color = "m3_screw", METAL
         screws.append(screw)
     return bd.Compound(children=screws, label="lid_screws")

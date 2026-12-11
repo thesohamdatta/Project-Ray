@@ -9,8 +9,21 @@ Three printed parts, all driven by one kernel-free layout module (`src/layout.py
 | Button plunger | `out/plunger.step`, `out/plunger.stl` | flange down |
 | Assembly with stand-ins | `out/sensor_node_assembly.step` | reference only |
 
-Envelope 139 × 55.6 × 24 mm (listing values). Frame = **Body Frame**: +X out of the **Front** (USB-C), +Y left, +Z up.
+Envelope 139 × 55.6 × 24 mm (listing values): a 24 mm electronics head and a 20.5 mm battery section. Frame = **Body Frame**: +X out of the **Front** (USB-C), +Y left, +Z up.
 Decisions: ADR-0001 (power), ADR-0003 (µEC3 pocket, **Antenna Keep-out**); spec #14, tickets #15–#18.
+
+## Design language (v2.1)
+
+- **Two zones, one form:** the electronics head stays 24 mm; the battery section steps down to 0.5 mm above the
+  holder cover through a 45° ramp, so the cover and switch sit almost flush and the bulk drops.
+- **Edges:** R4 plan corners, 0.8 mm chamfers on outer top edges, a 0.5 mm V-groove shadow line at the lid
+  parting line to hide FDM tolerance, 0.4 mm elephant-foot chamfer at the bed.
+- **Flush fasteners:** M3 pan heads sit in counterbores on pads under the lid — nothing proud of the top.
+- **Controls:** the calibrate plunger sits in an 11 mm finger well (1 mm above the well floor, flush with the lid)
+  so it is hard to press by accident; the status LED sits in a 9 mm light well.
+- **CMF:** charcoal tub, slate lid, orange plunger (matches the Live Viewer's Front marker).
+
+![Sensor Node](renders/sensor_node_iso.png)
 
 ## Build, check, export
 
@@ -24,9 +37,9 @@ cad model dfm <id> --process printing --technology fdm --material pla --build-vo
 cad run cad/src/exports.py                  # writes cad/out/*.step|stl
 ```
 
-Last results: 18 layout tests pass; assembly check PASS (58 solids); FDM check OK for tub, lid (printed
-orientation) and plunger. Remaining warnings: the 5.6 mm bridge over the 0.8 mm-deep USB window, and the
-1.3 mm undercuts on the two lid hook tabs. Both print as short bridges.
+Last results: 21 layout tests pass; assembly check PASS (58 solids); FDM check OK for tub, lid (printed
+orientation) and plunger, minimum wall 0.8 mm. Remaining warnings: the 5.6 mm bridge over the 0.8 mm-deep USB
+window, the 1.3 mm hook-tab undercuts and small chamfer/gap notes; all print without support.
 
 ## Before printing: caliper checklist
 

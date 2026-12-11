@@ -17,7 +17,7 @@ from cad import model
 from bd_materials import plastics
 from bd_materials.processes import fdm
 
-from geometry import block, span_block, z_cylinder
+from geometry import block, span_block, top_edges, z_cylinder
 from layout import Box, Layout, compute_layout
 
 LAYOUT = compute_layout()
@@ -36,7 +36,14 @@ def lid_plate(layout: Layout):
     x0 = layout.bulkhead_rear_x + r.fit
     plate = span_block(x0, layout.front_outer_x, -env.width / 2, env.width / 2, layout.lid_underside, env.height)
     front_edges = plate.edges().filter_by(bd.Axis.Z).filter_by_position(bd.Axis.X, layout.front_outer_x - 0.01, layout.front_outer_x + 0.01)
-    return bd.fillet(front_edges, r.corner_radius)
+    plate = bd.fillet(front_edges, r.corner_radius)
+    plate = bd.chamfer(top_edges(plate, env.height - 1e-3), r.top_chamfer)
+    # outer bottom edges (not the rear one, which sits over the bulkhead): the lid half of the V-groove
+    underside = [
+        e for e in plate.edges()
+        if e.bounding_box().max.Z < layout.lid_underside + 1e-3 and not (e.bounding_box().max.X < x0 + 1e-3)
+    ]
+    return bd.chamfer(underside, r.reveal_chamfer)
 
 
 def lid_skirts(layout: Layout):
@@ -145,8 +152,17 @@ def lid_shape(layout: Layout):
         block(layout.led_tube, "led_tube"),
         button_socket(layout),
         block(layout.usb_backer_rib, "usb_backer_rib"),
+        *[z_cylinder(x, y, layout.boss_top, layout.lid_underside + 0.01, r.lid_pad_diameter) for x, y in layout.lid_bosses],
     ]
-    holes = [z_cylinder(x, y, layout.lid_underside - 1.0, env.height + 1.0, r.screw_clearance) for x, y in layout.lid_bosses]
+    holes = [z_cylinder(x, y, layout.boss_top - 1.0, env.height + 1.0, r.screw_clearance) for x, y in layout.lid_bosses]
+    holes += [
+        z_cylinder(x, y, env.height - r.screw_head_height, env.height + 1.0, r.counterbore_diameter)
+        for x, y in layout.lid_bosses
+    ]
+    led_well_d, led_well_depth = r.led_well
+    button_well_d, button_well_depth = r.button_well
+    holes.append(z_cylinder(led_x, led_y, env.height - led_well_depth, env.height + 1.0, led_well_d))
+    holes.append(z_cylinder(button_x, button_y, env.height - button_well_depth, env.height + 1.0, button_well_d))
     holes.append(z_cylinder(led_x, led_y, layout.led_tube.z0 - 1.0, env.height + 1.0, r.led_bore))
     holes.append(z_cylinder(button_x, button_y, layout.lid_underside - 0.5, env.height + 1.0, r.plunger_hole))
     lid = lid - [*holes, *debossed_marks(layout)]
@@ -157,12 +173,12 @@ def lid_shape(layout: Layout):
 
 
 def plunger_shape(layout: Layout):
-    """Captured button cap: flange under the lid, shaft through it, 0.5 mm proud."""
+    """Captured button cap: flange under the lid, shaft 1 mm proud of its finger well (flush with the lid)."""
     r = layout.rules
     x, y = layout.button_xy
     flange_bottom = layout.lid_underside - r.plunger_flange_thickness
     flange = z_cylinder(x, y, flange_bottom, layout.lid_underside, r.plunger_flange)
-    shaft = z_cylinder(x, y, layout.lid_underside - 0.01, layout.envelope.height + r.plunger_proud, r.plunger_shaft)
+    shaft = z_cylinder(x, y, layout.lid_underside - 0.01, layout.plunger_top, r.plunger_shaft)
     plunger = flange + shaft
     plunger.label = "plunger"
     plunger.material = plastics.pla(process=fdm(layer_height_mm=0.2))

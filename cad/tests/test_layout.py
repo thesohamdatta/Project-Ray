@@ -146,3 +146,26 @@ def test_lid_hook_slots_leave_a_printable_front_wall():
     for slot in layout.hook_slots:
         assert rules.wall - (slot.x1 - layout.front_inner_x) >= 0.8 - 1e-9
         assert min(abs(slot.y0 - usb_y), abs(slot.y1 - usb_y)) - rules.usb_recess[0] / 2 >= 0.8
+        assert max(abs(slot.y0), abs(slot.y1)) <= layout.envelope.width / 2 - rules.corner_radius  # off the corner arc
+
+
+def test_battery_section_steps_down_to_just_above_the_holder_cover():
+    layout = compute_layout(LISTING_PARTS, DEFAULT_RULES)
+    # floor 2.0 + holder 18.0 + 0.5 reveal: the cover and switch sit just below the walls
+    assert layout.holder_wall_top == pytest.approx(20.5)
+    assert layout.holder.z1 < layout.holder_wall_top < layout.envelope.height
+
+
+def test_lid_screw_heads_sit_flush_with_a_printable_pad_under_them():
+    layout = compute_layout(LISTING_PARTS, DEFAULT_RULES)
+    rules = DEFAULT_RULES
+    counterbore_floor = layout.envelope.height - rules.screw_head_height
+    assert counterbore_floor - layout.boss_top >= 0.8 + rules.lid - rules.screw_head_height  # pad + plate under the head
+    assert layout.boss_top == pytest.approx(layout.lid_underside - rules.lid_pad)
+
+
+def test_recessed_button_is_proud_of_its_well_but_not_of_the_lid():
+    layout = compute_layout(LISTING_PARTS, DEFAULT_RULES)
+    well_floor = layout.envelope.height - DEFAULT_RULES.button_well[1]
+    assert layout.plunger_top - well_floor == pytest.approx(1.0)
+    assert layout.plunger_top - layout.envelope.height <= 0.25  # hard to press by accident

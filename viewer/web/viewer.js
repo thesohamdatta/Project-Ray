@@ -78,10 +78,10 @@ scene.add(worldAxes);
 
 // Sensor Node model, to scale with the enclosure (cad/src/layout.py, listing values):
 // 139.04 x 55.6 x 24 mm tub; viewer frame X = Front (USB-C), Y = up, Z = right (= -Body Y).
-const ENCLOSURE_MM = { length: 139.04, width: 55.6, height: 24.0 };
+const ENCLOSURE_MM = { length: 139.04, width: 55.6, height: 24.0, batteryHeight: 20.5, headLength: 65.74 };
 const MM = 1.6 / ENCLOSURE_MM.length; // viewer units per millimetre
 const USB_C_MM = { y: -11.8, z: 15.23 }; // Body Frame y, z of the USB-C port
-const LED_MM = { x: 17.25, y: 19.79 }; // Body Frame x, y of the status LED
+const LED_MM = { x: 17.7, y: 19.79 }; // Body Frame x, y of the status LED
 
 function createSensorNodeModel() {
   const group = new THREE.Group();
@@ -90,19 +90,19 @@ function createSensorNodeModel() {
   const width = ENCLOSURE_MM.width * MM;
   const height = ENCLOSURE_MM.height * MM;
 
-  // Main enclosure body (elongated along +X forward)
-  const bodyMesh = new THREE.Mesh(
-    new THREE.BoxGeometry(length, height, width),
-    new THREE.MeshStandardMaterial({
-      color: 0x2b3440,
-      roughness: 0.45,
-      metalness: 0.2,
-    }),
-  );
-  group.add(bodyMesh);
+  // Stepped body: 24 mm electronics head (front) + 20.5 mm battery section (back)
+  const bodyMaterial = new THREE.MeshStandardMaterial({ color: 0x2b3440, roughness: 0.45, metalness: 0.2 });
+  const headLength = ENCLOSURE_MM.headLength * MM;
+  const batteryHeight = ENCLOSURE_MM.batteryHeight * MM;
+  const head = new THREE.Mesh(new THREE.BoxGeometry(headLength, height, width), bodyMaterial);
+  head.position.set(length / 2 - headLength / 2, 0, 0);
+  group.add(head);
+  const battery = new THREE.Mesh(new THREE.BoxGeometry(length - headLength, batteryHeight, width), bodyMaterial);
+  battery.position.set(-headLength / 2, (batteryHeight - height) / 2, 0);
+  group.add(battery);
 
   // Electronics lid (+Y, front half) to distinguish Top vs Bottom
-  const lidLength = 65.4 * MM;
+  const lidLength = ENCLOSURE_MM.headLength * MM;
   const topPlate = new THREE.Mesh(
     new THREE.BoxGeometry(lidLength, 0.02, width * 0.96),
     new THREE.MeshStandardMaterial({

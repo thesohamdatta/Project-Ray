@@ -37,3 +37,24 @@ def x_prism(x0: float, x1: float, profile_yz: list[tuple[float, float]]):
     """A prism along X from a (y, z) outline, for chamfered fins and hooks."""
     face = bd.Plane.YZ.offset(x0) * bd.make_face(bd.Polyline(*profile_yz, close=True))
     return bd.extrude(face, x1 - x0, dir=(1, 0, 0))
+
+
+def y_prism(y0: float, y1: float, profile_xz: list[tuple[float, float]]):
+    """A prism along Y from an (x, z) outline, for side-profile cuts such as the stepped silhouette."""
+    face = bd.Pos(0, y0, 0) * (bd.Plane.XZ * bd.make_face(bd.Polyline(*profile_xz, close=True)))
+    return bd.extrude(face, y1 - y0, dir=(0, 1, 0))
+
+
+def top_edges(shape, min_z: float, skip_x: float | None = None):
+    """Non-vertical edges above min_z, optionally skipping those lying at x = skip_x."""
+    selected = []
+    for edge in shape.edges():
+        box = edge.bounding_box()
+        if box.min.Z < min_z:
+            continue
+        if box.size.X < 1e-3 and box.size.Y < 1e-3:
+            continue  # vertical
+        if skip_x is not None and abs(box.min.X - skip_x) < 1e-3 and abs(box.max.X - skip_x) < 1e-3:
+            continue
+        selected.append(edge)
+    return selected

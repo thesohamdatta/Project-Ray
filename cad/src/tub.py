@@ -14,7 +14,7 @@ from cad import model
 from bd_materials import plastics
 from bd_materials.processes import fdm
 
-from geometry import block, span_block, x_prism, x_slot, z_cylinder
+from geometry import block, span_block, top_edges, x_prism, x_slot, y_prism, z_cylinder
 from layout import Layout, compute_layout
 
 LAYOUT = compute_layout()
@@ -28,23 +28,40 @@ FIN_FREE_EDGE_Z = 7.0  # above the floor: wires run along the channel floor unde
 TIE_TUNNEL = (3.0, 2.5)  # zip-tie tunnel (along X, height)
 
 
+def outer_body(layout: Layout):
+    """Stepped silhouette: a 24 mm electronics head and a battery section 0.5 mm above the holder
+    cover, joined by a 45° ramp; R4 plan corners, chamfered top edges and a V-groove at the lid line."""
+    r = layout.rules
+    env = layout.envelope
+    body = bd.extrude(bd.RectangleRounded(env.length, env.width, r.corner_radius), env.height)
+    body = bd.chamfer(body.edges().group_by(bd.Axis.Z)[0], ELEPHANT_FOOT)
+
+    ramp = env.height - layout.holder_wall_top
+    step = y_prism(-env.width, env.width, [
+        (layout.back_outer_x - 1.0, layout.holder_wall_top),
+        (layout.bulkhead_rear_x - ramp, layout.holder_wall_top),
+        (layout.bulkhead_rear_x, env.height),
+        (layout.bulkhead_rear_x, env.height + 1.0),
+        (layout.back_outer_x - 1.0, env.height + 1.0),
+    ])
+    lid_seat = span_block(layout.bulkhead_rear_x, layout.front_outer_x + 1.0, -env.width, env.width, layout.lid_underside, env.height + 1.0)
+    body = body - [step, lid_seat]
+
+    lid_line = [e for e in top_edges(body, layout.lid_underside - 1e-3, skip_x=layout.bulkhead_rear_x) if e.bounding_box().max.Z < layout.lid_underside + 1e-3]
+    body = bd.chamfer(lid_line, r.reveal_chamfer)
+    battery_top = [e for e in top_edges(body, layout.holder_wall_top - 1e-3, skip_x=layout.bulkhead_rear_x) if e.bounding_box().min.X < layout.bulkhead_rear_x - 1e-3]
+    return bd.chamfer(battery_top, r.top_chamfer)
+
+
 def tub_shell(layout: Layout):
-    """Outer body, both bays, the lid step, the open back end and the USB-C port."""
+    """Outer body, both bays, the open back end and the USB-C port."""
     r = layout.rules
     env = layout.envelope
     half_inner = layout.inner_width / 2
     above = env.height + 1.0
 
-    body = bd.extrude(bd.RectangleRounded(env.length, env.width, r.corner_radius), env.height)
-    body = bd.chamfer(body.edges().group_by(bd.Axis.Z)[0], ELEPHANT_FOOT)
-
     electronics_bay = span_block(layout.bulkhead_front_x, layout.front_inner_x, -half_inner, half_inner, layout.floor_top, above)
     holder_bay = span_block(layout.back_inner_x, layout.bulkhead_rear_x, -half_inner, half_inner, layout.floor_top, above)
-    lid_step = span_block(
-        layout.bulkhead_rear_x, layout.front_outer_x + 1.0,
-        -env.width, env.width,
-        layout.lid_underside, above,
-    )
     back_opening = span_block(
         layout.back_outer_x - 1.0, layout.back_inner_x + 0.01,
         -half_inner, half_inner,
@@ -60,7 +77,7 @@ def tub_shell(layout: Layout):
         chamfered_rectangle(usb_y, usb_z, recess_w, recess_h, USB_RECESS_CHAMFER),
     )
 
-    return body - [electronics_bay, holder_bay, lid_step, back_opening, usb_window, usb_recess]
+    return outer_body(layout) - [electronics_bay, holder_bay, back_opening, usb_window, usb_recess]
 
 
 def chamfered_rectangle(center_y: float, center_z: float, width: float, height: float, chamfer: float):
@@ -85,7 +102,7 @@ def retention_features(layout: Layout):
     features += [z_cylinder(x, y, z0 - sink, layout.gy521_post_top, r.post_diameter) for x, y in layout.gy521_holes]
     features.append(block(layout.gy521_rest_pad, "gy521_rest_pad"))
 
-    features += [z_cylinder(x, y, z0 - sink, layout.lid_underside, 2 * r.boss_radius) for x, y in layout.lid_bosses]
+    features += [z_cylinder(x, y, z0 - sink, layout.boss_top, 2 * r.boss_radius) for x, y in layout.lid_bosses]
 
     pocket = layout.perfboard
     board_cut = span_block(pocket.x0 - r.fit, pocket.x1 + r.fit, pocket.y0 - r.fit, pocket.y1 + r.fit, pocket.z0, layout.envelope.height)
@@ -99,7 +116,8 @@ def retention_features(layout: Layout):
     y_free = layout.holder.y1 + 0.1
     fin_depth = y_wall - y_free
     free_bottom = z0 + FIN_FREE_EDGE_Z
-    fin_profile = [(y_free, free_bottom), (y_wall, free_bottom - fin_depth), (y_wall, layout.envelope.height), (y_free, layout.envelope.height)]
+    fin_top = layout.holder_wall_top - r.top_chamfer
+    fin_profile = [(y_free, free_bottom), (y_wall, free_bottom - fin_depth), (y_wall, fin_top), (y_free, fin_top)]
     features += [x_prism(x - r.fin_length / 2, x + r.fin_length / 2, fin_profile) for x in layout.holder_fin_xs]
 
     anchor = layout.tie_anchor
@@ -117,7 +135,14 @@ def retention_cuts(layout: Layout):
         for x, y in layout.gy521_holes
     ]
     cuts += [
-        z_cylinder(x, y, layout.lid_underside - LID_PILOT_DEPTH, layout.lid_underside + 1.0, r.pilot_diameter)
+        z_cylinder(x, y, layout.boss_top - LID_PILOT_DEPTH, layout.boss_top + 1.0, r.pilot_diameter)
+        for x, y in layout.lid_bosses
+    ]
+    # room for the lid's screw pads (also lowers the bulkhead locally)
+    # reach past the bulkhead's rear face so no sliver of it is left behind the pocket
+    pad_pocket = 2 * (layout.lid_bosses[0][0] - layout.bulkhead_rear_x + 0.5)
+    cuts += [
+        z_cylinder(x, y, layout.boss_top, layout.envelope.height + 1.0, max(pad_pocket, r.lid_pad_diameter + 2 * r.fit))
         for x, y in layout.lid_bosses
     ]
     cuts.append(block(layout.wire_notch, "wire_notch"))
