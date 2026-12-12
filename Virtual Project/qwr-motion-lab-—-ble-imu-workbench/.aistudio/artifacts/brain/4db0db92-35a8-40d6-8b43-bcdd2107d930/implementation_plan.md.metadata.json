@@ -1,0 +1,6 @@
+{
+  "summary":  "Comprehensive engineering architecture and UI plan for the QWR BLE Motion-Tracking Prototype Workbench: live Three.js 3D orientation viewer over Web Bluetooth & 50 Hz simulator, 5-min rate & 10-min drift logger, ESP32-C3 (µEC3) + MPU-6050 Arduino C++ Madgwick firmware, wiring schematic, alkaline power budget analyzer, parametric 3D enclosure CAD with STEP/STL export, and submission report generator.",
+  "updatedAt":  "2026-12-10T22:07:48.613867629Z",
+  "requestFeedback":  true,
+  "userFacing":  true
+}
