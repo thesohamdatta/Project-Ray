@@ -77,11 +77,11 @@ worldAxes.position.set(0, 0.01, 0);
 scene.add(worldAxes);
 
 // Sensor Node model, to scale with the enclosure (cad/src/layout.py, listing values):
-// 139.04 x 55.6 x 24 mm tub; viewer frame X = Front (USB-C), Y = up, Z = right (= -Body Y).
-const ENCLOSURE_MM = { length: 139.04, width: 55.6, height: 24.0, batteryHeight: 20.5, headLength: 65.74 };
+// 139.64 x 55.6 x 24 mm tub; viewer frame X = Front (USB-C), Y = up, Z = right (= -Body Y).
+const ENCLOSURE_MM = { length: 139.64, width: 55.6, height: 24.0, batteryHeight: 20.5, headLength: 66.34 };
 const MM = 1.6 / ENCLOSURE_MM.length; // viewer units per millimetre
-const USB_C_MM = { y: -11.8, z: 15.23 }; // Body Frame y, z of the USB-C port
-const LED_MM = { x: 17.7, y: 19.79 }; // Body Frame x, y of the status LED
+const USB_C_MM = { y: -10.5, z: 15.23 }; // Body Frame y, z of the USB-C port (off the board centreline)
+const LED_MM = { x: 51.07, y: -7.6 }; // Body Frame x, y of the light port over the onboard LEDs
 
 function createSensorNodeModel() {
   const group = new THREE.Group();
@@ -126,9 +126,9 @@ function createSensorNodeModel() {
   frontBezel.position.set(length / 2 + 0.02, (USB_C_MM.z - ENCLOSURE_MM.height / 2) * MM, -USB_C_MM.y * MM);
   group.add(frontBezel);
 
-  // Status LED dome on the lid
+  // Status light port on the lid (shows the µEC3's onboard LEDs)
   const statusLed = new THREE.Mesh(
-    new THREE.SphereGeometry(2.5 * MM, 16, 12),
+    new THREE.SphereGeometry(1.8 * MM, 16, 12),
     new THREE.MeshStandardMaterial({
       color: 0x3fb950,
       emissive: 0x2ea043,

@@ -21,50 +21,55 @@ HOLDER_GREY = "#d9dcdf"
 
 
 def uec3_shape(layout: Layout):
-    """µEC3: PCB, WROOM-02 module (shield + antenna region) underneath, USB-C, header pins."""
+    """µEC3 as photographed: PCB, WROOM-02 (module PCB, shield can, bare antenna area) underneath,
+    off-centre USB-C, RST/BOOT buttons, onboard LEDs, LDO and small parts on top, header pins down."""
     u = layout.parts.uec3
-    pcb = block(layout.uec3_pcb, "uec3_pcb")
+    board = layout.uec3_pcb
+    centre_y = layout.uec3_center_y
+    top = board.z1
+
+    def on_top(from_front: float, lateral: float, size_x: float, size_y: float, height: float, label: str, color: str):
+        x = board.x1 - from_front
+        y = centre_y + lateral
+        return block(Box(x - size_x / 2, x + size_x / 2, y - size_y / 2, y + size_y / 2, top, top + height), label, color)
+
+    pcb = block(board, "uec3_pcb")
     pcb.material = materials.soldermask("green")
     pcb.color = SOLDERMASK_GREEN
 
-    shield_box = Box(
-        layout.antenna.x1, layout.uec3_module.x1,
-        layout.uec3_module.y0, layout.uec3_module.y1,
-        layout.uec3_module.z0, layout.uec3_module.z1,
+    module = layout.uec3_module
+    module_pcb = block(
+        Box(layout.antenna.x1, module.x1, module.y0, module.y1, board.z0 - u.module_pcb, board.z0), "uec3_module_pcb", "#1a1a1a"
     )
-    shield = block(shield_box, "uec3_module_shield", METAL)
+    shield = block(layout.uec3_shield, "uec3_module_shield", METAL)
     antenna = block(layout.antenna, "uec3_antenna", "#222222")
+    usb = block(layout.usb_receptacle, "uec3_usb_c", "#c9a227")
 
-    usb = block(layout.usb_receptacle, "uec3_usb_c", METAL)
-
-    behind_usb = Box(
-        layout.usb_receptacle.x0 - 4.0, layout.usb_receptacle.x0 - 0.1,
-        layout.uec3_pcb.y0 + 2.5, layout.uec3_pcb.y1 - 2.5,
-        layout.uec3_pcb.z1, layout.uec3_pcb.z1 + 1.0,
-    )
-    buttons_and_ldo = Box(
-        layout.uec3_pcb.x0 + 1.5, layout.usb_receptacle.x0 - 4.5,
-        layout.uec3_pcb.y0 + 2.5, layout.uec3_pcb.y1 - 2.5,
-        layout.uec3_pcb.z1, layout.uec3_pcb.z1 + u.top_parts,
-    )
-    top_parts = bd.Compound(
-        children=[block(behind_usb, "uec3_small_parts", "#3a3a3a"), block(buttons_and_ldo, "uec3_buttons_ldo", "#3a3a3a")],
-        label="uec3_top_parts",
-    )
+    parts = [
+        on_top(from_front, lateral, u.button_size, u.button_size, u.button_height, f"uec3_button_{name}", "#8a8f96")
+        for name, (from_front, lateral) in zip(("rst", "boot"), u.buttons)
+    ]
+    parts += [on_top(from_front, lateral, 1.0, 1.6, 0.6, "uec3_led", "#f2e9c9") for from_front, lateral in u.leds]
+    parts.append(on_top(21.9, 5.1, 3.0, 3.2, u.small_parts, "uec3_ldo", "#202020"))
+    parts.append(on_top(10.6, 0.6, 2.4, 10.5, u.small_parts, "uec3_small_parts", "#3a3a3a"))
+    parts.append(on_top(14.8, 5.0, 1.8, 3.6, u.small_parts, "uec3_diode", "#202020"))
 
     pins = []
-    pin_top = layout.uec3_pcb.z1 + 1.5
-    pin_bottom = layout.uec3_pcb.z0 - u.pins_below_pcb
+    pin_top = top + 1.5
+    pin_bottom = board.z0 - u.pins_below_pcb
     for row_y in layout.header_pin_rows_y:
         strip = Box(
             min(layout.header_pins_x) - PITCH / 2, max(layout.header_pins_x) + PITCH / 2,
             row_y - PITCH / 2, row_y + PITCH / 2,
-            layout.uec3_pcb.z0 - 2.5, layout.uec3_pcb.z0,
+            board.z0 - 2.5, board.z0,
         )
         pins.append(block(strip, "uec3_header_plastic", "#111111"))
         for pin_x in layout.header_pins_x:
             pins.append(block(Box(pin_x - 0.32, pin_x + 0.32, row_y - 0.32, row_y + 0.32, pin_bottom, pin_top), "uec3_pin", METAL))
-    return bd.Compound(children=[pcb, shield, antenna, usb, top_parts, *pins], label="uec3")
+    pegs = [z_cylinder(x, y, board.z0 - 0.6, board.z0, 1.0) for x, y in layout.usb_pegs]
+    for peg in pegs:
+        peg.label, peg.color = "uec3_usb_peg", METAL
+    return bd.Compound(children=[pcb, module_pcb, shield, antenna, usb, *parts, *pins, *pegs], label="uec3")
 
 
 def holder_shape(layout: Layout):
@@ -138,23 +143,6 @@ def perfboard_shape(layout: Layout):
     return bd.Compound(children=[board, parts, solder_side], label="perfboard")
 
 
-def led_shape(layout: Layout):
-    """5 mm LED pushed up its light tube: dome flush with the lid top, flange under the tube, leads cut short."""
-    led = layout.parts.led
-    x, y = layout.led_xy
-    top = layout.envelope.height
-    flange_bottom = top - led.height
-    body = z_cylinder(x, y, flange_bottom + led.flange, top, led.diameter)
-    body.label, body.color = "led_body", "#3fb950"
-    flange = z_cylinder(x, y, flange_bottom, flange_bottom + led.flange, led.flange_diameter)
-    flange.label, flange.color = "led_flange", "#3fb950"
-    leads = [
-        block(Box(x + dx - 0.25, x + dx + 0.25, y - 0.25, y + 0.25, flange_bottom - 6.0, flange_bottom), "led_lead", METAL)
-        for dx in (-1.27, 1.27)
-    ]
-    return bd.Compound(children=[body, flange, *leads], label="led")
-
-
 def switch_shape(layout: Layout):
     """6x6 tactile switch in the lid socket: body, round actuator, four legs."""
     sw = layout.parts.switch
@@ -209,11 +197,6 @@ def gy521_screws():
 
 
 @model
-def led():
-    return led_shape(LAYOUT)
-
-
-@model
 def switch():
     return switch_shape(LAYOUT)
 
@@ -229,6 +212,5 @@ if __name__ == "__main__":
     perfboard()
     gy521()
     gy521_screws()
-    led()
     switch()
     lid_screws()

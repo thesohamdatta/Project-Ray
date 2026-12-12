@@ -1,8 +1,8 @@
 """Electronics lid and button plunger for the Sensor Node enclosure.
 
 The lid closes the electronics bay only: two hooks engage slots in the Front wall, two M3
-self-tapping screws go into the tub's rear bosses. It carries the 5 mm status LED in a light
-tube (dome flush with the top), the 6x6 calibrate switch in a socket under a captured printed
+self-tapping screws go into the tub's rear bosses. It carries a shrouded light port over the
+µEC3's own LEDs (GPIO6 is not on a header pin), the 6x6 calibrate switch in a socket under a captured printed
 plunger, a rib that backs the USB-C receptacle against plug insertion force, and debossed
 Body Frame X/Y arrows above the GY-521.
 
@@ -51,7 +51,7 @@ def lid_skirts(layout: Layout):
     r = layout.rules
     outer = layout.inner_width / 2 - r.fit
     inner = outer - r.skirt
-    x0 = max(layout.button_socket.x1, layout.led_tube.x1) + 1.0
+    x0 = layout.button_socket.x1 + 1.0
     x1 = layout.front_inner_x - r.fit
     z0 = layout.lid_underside - r.skirt_height
     return [span_block(x0, x1, side * inner, side * outer, z0, layout.lid_underside + 0.01) for side in (1, -1)]
@@ -86,6 +86,12 @@ def button_socket(layout: Layout):
     pocket = span_block(x - pocket_half, x + pocket_half, y - pocket_half, y + pocket_half, sw.z0 - 1.0, sw.z1 + 0.01)
     cavity = z_cylinder(x, y, sw.z1, layout.lid_underside + 0.01, r.plunger_cavity)
     return socket - [pocket, cavity]
+
+
+def y_stadium(x: float, y: float, size_x: float, size_y: float, z0: float, z1: float):
+    """A vertical slot with round ends, long along Y (the light port and its well)."""
+    slot = bd.Rot(0, 0, 90) * bd.SlotOverall(size_y, size_x)
+    return bd.Pos(x, y, z0) * bd.extrude(slot, z1 - z0)
 
 
 def arrow(x0: float, y0: float, length: float, direction: str, shaft: float = 1.4, head: float = 3.6):
@@ -143,13 +149,13 @@ def debossed_marks(layout: Layout):
 def lid_shape(layout: Layout):
     r = layout.rules
     env = layout.envelope
-    led_x, led_y = layout.led_xy
+    port_x, port_y = layout.light_port_xy
     button_x, button_y = layout.button_xy
     lid = bd.Part() + [
         lid_plate(layout),
         *lid_skirts(layout),
         *lid_hooks(layout),
-        block(layout.led_tube, "led_tube"),
+        block(layout.light_shroud, "light_shroud"),
         button_socket(layout),
         block(layout.usb_backer_rib, "usb_backer_rib"),
         *[z_cylinder(x, y, layout.boss_top, layout.lid_underside + 0.01, r.lid_pad_diameter) for x, y in layout.lid_bosses],
@@ -159,11 +165,14 @@ def lid_shape(layout: Layout):
         z_cylinder(x, y, env.height - r.screw_head_height, env.height + 1.0, r.counterbore_diameter)
         for x, y in layout.lid_bosses
     ]
-    led_well_d, led_well_depth = r.led_well
     button_well_d, button_well_depth = r.button_well
-    holes.append(z_cylinder(led_x, led_y, env.height - led_well_depth, env.height + 1.0, led_well_d))
+    port_y_size, port_x_size = r.light_port
+    holes.append(y_stadium(port_x, port_y, port_x_size, port_y_size, layout.light_shroud.z0 - 1.0, env.height + 1.0))
+    well = r.light_well_margin
+    holes.append(
+        y_stadium(port_x, port_y, port_x_size + 2 * well, port_y_size + 2 * well, env.height - r.light_well_depth, env.height + 1.0)
+    )
     holes.append(z_cylinder(button_x, button_y, env.height - button_well_depth, env.height + 1.0, button_well_d))
-    holes.append(z_cylinder(led_x, led_y, layout.led_tube.z0 - 1.0, env.height + 1.0, r.led_bore))
     holes.append(z_cylinder(button_x, button_y, layout.lid_underside - 0.5, env.height + 1.0, r.plunger_hole))
     lid = lid - [*holes, *debossed_marks(layout)]
     lid.label = "lid"

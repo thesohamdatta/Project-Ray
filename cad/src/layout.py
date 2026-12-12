@@ -35,24 +35,45 @@ class HolderSpec:
 
 @dataclass(frozen=True, slots=True)
 class Uec3Spec:
-    """µEDesign µEC3 (ESP32-C3-WROOM-02). PCB 27 x 24 (vendor PDF); the rest LISTING/estimated."""
+    """µEDesign µEC3 (ESP32-C3-WROOM-02).
 
-    width: float = 27.0  # across the header rows (Y)
-    depth: float = 24.0  # USB-C edge to antenna edge (X)
+    PHOTO = measured from the vendor's front/back photos, scaled by the 2.54 mm header pitch
+    (docs/research/enclosure-refs/uec3_measured.md). DATASHEET = ESP32-C3-WROOM-02 datasheet v1.7,
+    Figure 10-1. "Lateral" offsets are along +Y (toward the 3v3/G/4/5/7/5V/G/9/8 pin column) from
+    the board centreline; "from front" is back from the USB-C edge. Caliper-verify before printing.
+    """
+
+    width: float = 27.9  # PHOTO, across the header rows (vendor rounds to 27)
+    depth: float = 24.6  # PHOTO, USB-C edge to antenna edge (vendor rounds to 24)
     pcb: float = 1.6
-    antenna_overhang: float = 5.0  # module antenna past the PCB rear edge (photo estimate)
-    module_length: float = 20.0  # WROOM-02 datasheet
-    module_width: float = 18.0
-    module_thickness: float = 3.2
-    antenna_region: float = 6.0  # WROOM-02 antenna area depth (datasheet land pattern)
-    usb_width: float = 8.94  # USB-C receptacle (typical top-mount)
-    usb_height: float = 3.26
-    usb_length: float = 7.35
-    top_parts: float = 2.5  # BOOT/RST buttons above the PCB
-    pins_below_pcb: float = 8.5  # header plastic 2.5 + long pin 6.0, pointing down
-    header_row_spacing: float = 23.6  # measured from the vendor render, off the 2.54 grid
+    antenna_overhang: float = 5.0  # PHOTO, module antenna past the PCB rear edge
+    module_length: float = 20.0  # DATASHEET
+    module_width: float = 18.0  # DATASHEET
+    module_thickness: float = 3.2  # DATASHEET, module PCB + shield can
+    module_pcb: float = 0.8  # DATASHEET: the antenna area is this bare PCB only
+    shield_size: tuple[float, float] = (12.37, 15.7)  # DATASHEET (along the module, across it)
+    shield_from_module_front: float = 0.71  # DATASHEET
+    antenna_region: float = 6.0  # DATASHEET
+    usb_width: float = 9.3  # PHOTO, receptacle shell
+    usb_height: float = 3.26  # typical top-mount USB-C receptacle
+    usb_length: float = 7.9  # PHOTO
+    usb_inset: float = 0.3  # PHOTO, receptacle mouth behind the PCB front edge
+    usb_lateral_offset: float = 1.05  # PHOTO, port is off the board centreline
+    usb_pegs_from_front: float = 7.1  # PHOTO (back), receptacle locating pegs through the PCB
+    usb_peg_spacing: float = 5.9
+    button_size: float = 4.9  # PHOTO, RST and BOOT tactile switch bodies
+    button_height: float = 6.0  # ASSUMED worst case for a tall-actuator 4.5 mm SMD switch
+    buttons: tuple[tuple[float, float], ...] = ((22.2, -2.6), (16.5, -2.6))  # PHOTO: RST, BOOT (from front, lateral)
+    leds: tuple[tuple[float, float], ...] = ((16.6, 2.8), (16.7, 5.1))  # PHOTO: the two onboard LEDs
+    small_parts: float = 1.2  # tallest part other than the buttons and the receptacle
+    pins_below_pcb: float = 8.5  # header plastic 2.5 + long pin 6.0, pointing down (PHOTO: pins down)
+    header_row_spacing: float = 23.7  # PHOTO, off the 2.54 mm grid
     header_pins: int = 9
-    first_pin_from_rear: float = 1.56  # first pin centre from the antenna edge (render)
+    first_pin_from_rear: float = 1.66  # PHOTO, first pin centre from the antenna edge
+
+    @property
+    def top_parts(self) -> float:
+        return self.button_height
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,16 +111,6 @@ class PerfboardSpec:
 
 
 @dataclass(frozen=True, slots=True)
-class LedSpec:
-    """5 mm THT LED (kit): dome + flange, leads down."""
-
-    diameter: float = 5.0
-    height: float = 8.6  # dome top to flange underside
-    flange_diameter: float = 5.8
-    flange: float = 1.0
-
-
-@dataclass(frozen=True, slots=True)
 class SwitchSpec:
     """6 x 6 x 5 mm THT tactile switch (kit)."""
 
@@ -116,7 +127,6 @@ class Parts:
     uec3: Uec3Spec = field(default_factory=Uec3Spec)
     gy521: Gy521Spec = field(default_factory=Gy521Spec)
     perfboard: PerfboardSpec = field(default_factory=PerfboardSpec)
-    led: LedSpec = field(default_factory=LedSpec)
     switch: SwitchSpec = field(default_factory=SwitchSpec)
 
 
@@ -136,8 +146,8 @@ class Rules:
     wire_solder: float = 1.5  # room under pin tips for soldered wires
     headroom: float = 1.0  # tallest part -> lid underside
     usb_gap_to_wall: float = 0.1
-    usb_port_wall: float = 0.8  # thinnest printable wall (2 beads of 0.4); slim plugs still seat
-    usb_window: tuple[float, float] = (9.6, 4.0)
+    # the receptacle mouth sits 0.3 mm behind the PCB edge, so the opening passes the plug's
+    # overmold through the wall: plugs up to 13 x 7.5 mm seat fully
     usb_recess: tuple[float, float] = (13.0, 7.5)
     front_wall_above_recess: float = 0.8
     wire_channel: float = 3.0
@@ -163,8 +173,9 @@ class Rules:
     wire_notch_depth: float = 8.0
     sill_height: float = 6.0
     # lid
-    led_tube_od: float = 7.5
-    led_bore: float = 5.1
+    light_port: tuple[float, float] = (4.4, 2.2)  # slot over the two onboard LEDs (along Y, along X)
+    light_port_wall: float = 0.8
+    light_port_above_pcb: float = 2.0  # shroud stops this far above the PCB (clears 1.2 mm parts)
     plunger_hole: float = 6.0
     plunger_shaft: float = 5.6
     plunger_flange: float = 7.0
@@ -179,7 +190,7 @@ class Rules:
     hook_slot_height: float = 1.8
     hook_clearance: float = 0.2
     backer_rib: float = 1.5
-    backer_gap: float = 0.3
+    backer_gap: float = 0.5  # receptacle length is photo-measured: leave room
     skirt: float = 1.2
     skirt_height: float = 2.0
     # industrial-design details
@@ -190,7 +201,8 @@ class Rules:
     lid_pad_diameter: float = 7.4
     counterbore_diameter: float = 6.2  # M3 pan head 5.5 x 2.0
     screw_head_height: float = 2.0
-    led_well: tuple[float, float] = (9.0, 0.6)  # diameter, depth
+    light_well_margin: float = 1.2  # shallow well around the light port
+    light_well_depth: float = 0.6
     button_well: tuple[float, float] = (11.0, 0.8)
     plunger_travel_above_well: float = 1.0
 
@@ -274,6 +286,7 @@ class Layout:
     uec3_center_y: float
     uec3_pcb: Box
     uec3_module: Box
+    uec3_shield: Box
     antenna: Box
     usb_receptacle: Box
     usb_center: tuple[float, float]  # (y, z)
@@ -291,6 +304,7 @@ class Layout:
     lid_bosses: tuple[tuple[float, float], ...]
     # tub retention features
     uec3_front_pad: Box
+    usb_pegs: tuple[tuple[float, float], ...]
     uec3_module_pad: Box
     uec3_side_rails: tuple[Box, ...]
     gy521_rest_pad: Box
@@ -302,8 +316,8 @@ class Layout:
     button_xy: tuple[float, float]
     button_socket: Box
     switch_body: Box  # tactile switch body as fitted
-    led_xy: tuple[float, float]
-    led_tube: Box
+    light_port_xy: tuple[float, float]
+    light_shroud: Box
     usb_backer_rib: Box
     hook_ys: tuple[float, ...]
     hook_slots: tuple[Box, ...]
@@ -355,7 +369,11 @@ def compute_layout(parts: Parts = LISTING_PARTS, rules: Rules = DEFAULT_RULES) -
         return (x_of(d_rear), x_of(d_front))
 
     # --- heights
-    pcb_bottom = z0 + max(u.pins_below_pcb + r.wire_solder, r.keepout_plastic + u.module_thickness)
+    pcb_bottom = z0 + max(
+        u.pins_below_pcb + r.wire_solder,  # header pins + soldered wires
+        r.keepout_plastic + u.module_pcb,  # antenna (bare module PCB) clear of the floor
+        u.module_thickness + 1.0,  # shield can clear of the floor
+    )
     pcb_top = pcb_bottom + u.pcb
     usb_z = pcb_top + u.usb_height / 2
 
@@ -382,10 +400,17 @@ def compute_layout(parts: Parts = LISTING_PARTS, rules: Rules = DEFAULT_RULES) -
         uec3_y - u.module_width / 2, uec3_y + u.module_width / 2,
         pcb_bottom - u.module_thickness, pcb_bottom,
     )
-    antenna = replace(uec3_module, x0=x_of(antenna_tip_d), x1=x_of(antenna_root_d))
+    antenna = replace(uec3_module, x0=x_of(antenna_tip_d), x1=x_of(antenna_root_d), z0=pcb_bottom - u.module_pcb)
+    shield_front_d = module_front_d + u.shield_from_module_front
+    uec3_shield = Box(
+        *x_span(shield_front_d, shield_front_d + u.shield_size[0]),
+        uec3_y - u.shield_size[1] / 2, uec3_y + u.shield_size[1] / 2,
+        pcb_bottom - u.module_thickness, pcb_bottom - u.module_pcb,
+    )
+    usb_y = uec3_y + u.usb_lateral_offset
     usb_receptacle = Box(
-        *x_span(pcb_front_d, pcb_front_d + u.usb_length),
-        uec3_y - u.usb_width / 2, uec3_y + u.usb_width / 2,
+        *x_span(pcb_front_d + u.usb_inset, pcb_front_d + u.usb_inset + u.usb_length),
+        usb_y - u.usb_width / 2, usb_y + u.usb_width / 2,
         pcb_top, pcb_top + u.usb_height,
     )
     keepout = Box(
@@ -423,10 +448,12 @@ def compute_layout(parts: Parts = LISTING_PARTS, rules: Rules = DEFAULT_RULES) -
         z0, pcb_bottom - r.foam_tape,
     )
     uec3_module_pad = Box(
-        pad_clear_of_antenna_x, uec3_module.x1 - 1.0,
+        max(pad_clear_of_antenna_x, uec3_shield.x0 + 1.0), uec3_shield.x1 - 1.0,
         uec3_y - 6.0, uec3_y + 6.0,
-        z0, uec3_module.z0 - 0.2,
+        z0, uec3_shield.z0 - 0.2,
     )
+    peg_x = uec3_pcb.x1 - u.usb_pegs_from_front
+    usb_pegs = tuple((peg_x, usb_y + side * u.usb_peg_spacing / 2) for side in (1, -1))
     rail_y0 = uec3_pcb.y1 + r.fit
     rail_segments_d = ((1.0, 6.0), (11.0, antenna_root_d - r.keepout_plastic - 0.5))
     uec3_side_rails = tuple(
@@ -466,7 +493,7 @@ def compute_layout(parts: Parts = LISTING_PARTS, rules: Rules = DEFAULT_RULES) -
     tie_anchor = Box(anchor_x0, anchor_x0 + 6.0, y_left - 6.8, y_left - 2.8, z0, z0 + 4.0)
 
     # --- lid features
-    sw, led = parts.switch, parts.led
+    sw = parts.switch
     socket_half = r.plunger_cavity / 2 + r.socket_wall
     boss_max_x = boss_x + r.boss_radius
     feature_x_min = boss_max_x + r.boss_gap + socket_half
@@ -482,17 +509,21 @@ def compute_layout(parts: Parts = LISTING_PARTS, rules: Rules = DEFAULT_RULES) -
         feature_x - socket_half, feature_x + socket_half, button_y - socket_half, button_y + socket_half,
         switch_body.z0, lid_underside,
     )
-    led_y = p.width / 2 + r.boss_gap + r.led_tube_od / 2
-    led_flange_top = height - led.height + led.flange
-    led_tube = Box(
-        feature_x - r.led_tube_od / 2, feature_x + r.led_tube_od / 2,
-        led_y - r.led_tube_od / 2, led_y + r.led_tube_od / 2,
-        led_flange_top, lid_underside,
+    # GPIO6 is not on a header pin: show the onboard LEDs through a shrouded port instead
+    led_from_front = sum(pos[0] for pos in u.leds) / len(u.leds)
+    led_lateral = sum(pos[1] for pos in u.leds) / len(u.leds)
+    light_port_xy = (uec3_pcb.x1 - led_from_front, uec3_y + led_lateral)
+    port_half_y = r.light_port[0] / 2 + r.light_port_wall
+    port_half_x = r.light_port[1] / 2 + r.light_port_wall
+    light_shroud = Box(
+        light_port_xy[0] - port_half_x, light_port_xy[0] + port_half_x,
+        light_port_xy[1] - port_half_y, light_port_xy[1] + port_half_y,
+        pcb_top + r.light_port_above_pcb, lid_underside,
     )
     usb_backer_rib = Box(
         usb_receptacle.x0 - r.backer_gap - r.backer_rib, usb_receptacle.x0 - r.backer_gap,
-        uec3_y - 4.0, uec3_y + 4.0,
-        pcb_top + 1.2, lid_underside,
+        usb_y - 4.0, usb_y + 4.0,
+        pcb_top + u.small_parts + 0.3, lid_underside,
     )
     # slots stay on the straight part of the Front wall (clear of the plan-corner arc) and clear of the USB-C recess
     hook_y = width / 2 - r.corner_radius - 0.7 - (r.hook_width / 2 + 2 * r.hook_clearance)
@@ -573,9 +604,10 @@ def compute_layout(parts: Parts = LISTING_PARTS, rules: Rules = DEFAULT_RULES) -
         uec3_center_y=uec3_y,
         uec3_pcb=uec3_pcb,
         uec3_module=uec3_module,
+        uec3_shield=uec3_shield,
         antenna=antenna,
         usb_receptacle=usb_receptacle,
-        usb_center=(uec3_y, usb_z),
+        usb_center=(usb_y, usb_z),
         header_pin_rows_y=(uec3_y - half_row, uec3_y + half_row),
         header_pins_x=header_pins_x,
         keepout=keepout,
@@ -589,6 +621,7 @@ def compute_layout(parts: Parts = LISTING_PARTS, rules: Rules = DEFAULT_RULES) -
         holder=holder,
         lid_bosses=lid_bosses,
         uec3_front_pad=uec3_front_pad,
+        usb_pegs=usb_pegs,
         uec3_module_pad=uec3_module_pad,
         uec3_side_rails=uec3_side_rails,
         gy521_rest_pad=gy521_rest_pad,
@@ -599,8 +632,8 @@ def compute_layout(parts: Parts = LISTING_PARTS, rules: Rules = DEFAULT_RULES) -
         button_xy=(feature_x, button_y),
         button_socket=button_socket,
         switch_body=switch_body,
-        led_xy=(feature_x, led_y),
-        led_tube=led_tube,
+        light_port_xy=light_port_xy,
+        light_shroud=light_shroud,
         usb_backer_rib=usb_backer_rib,
         hook_ys=hook_ys,
         hook_slots=hook_slots,

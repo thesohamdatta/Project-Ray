@@ -1,7 +1,7 @@
 """Sensor Node enclosure tub: one open-top print holding the electronics bay and the 3×AA holder.
 
 Inline layout (ADR-0003, issue #14), front (+X) to back:
-Front wall with USB-C port -> electronics bay (µEC3, GY-521, Antenna Keep-out, power perfboard)
+Front wall with the USB-C opening -> electronics bay (µEC3, GY-521, Antenna Keep-out, power perfboard)
 -> bulkhead -> holder bay (cover and switch facing up) -> open back end over a low sill.
 The electronics lid sits in a 2 mm step on the bay's walls.
 
@@ -14,7 +14,7 @@ from cad import model
 from bd_materials import plastics
 from bd_materials.processes import fdm
 
-from geometry import block, span_block, top_edges, x_prism, x_slot, y_prism, z_cylinder
+from geometry import block, span_block, top_edges, x_prism, y_prism, z_cylinder
 from layout import Layout, compute_layout
 
 LAYOUT = compute_layout()
@@ -22,6 +22,7 @@ LAYOUT = compute_layout()
 ELEPHANT_FOOT = 0.4
 TUB_COLOR = "#2b3440"
 USB_RECESS_CHAMFER = 2.0
+PEG_RELIEF = (3.0, 1.5)  # diameter, depth: USB-C receptacle pegs poke through the PCB
 GY521_PILOT_DEPTH = 8.0
 LID_PILOT_DEPTH = 12.0
 FIN_FREE_EDGE_Z = 7.0  # above the floor: wires run along the channel floor under the fins
@@ -68,16 +69,15 @@ def tub_shell(layout: Layout):
         layout.floor_top + r.sill_height, above,
     )
 
+    # the plug's overmold passes through the wall to reach the receptacle, which sits behind the PCB edge
     usb_y, usb_z = layout.usb_center
-    window_w, window_h = r.usb_window
-    recess_w, recess_h = r.usb_recess
-    usb_window = x_slot(layout.front_inner_x - 0.1, layout.front_outer_x + 0.1, usb_y, usb_z, window_w, window_h, window_h / 2)
-    usb_recess = x_prism(
-        layout.front_inner_x + r.usb_port_wall, layout.front_outer_x + 0.1,
-        chamfered_rectangle(usb_y, usb_z, recess_w, recess_h, USB_RECESS_CHAMFER),
+    opening_w, opening_h = r.usb_recess
+    usb_opening = x_prism(
+        layout.front_inner_x - 0.1, layout.front_outer_x + 0.1,
+        chamfered_rectangle(usb_y, usb_z, opening_w, opening_h, USB_RECESS_CHAMFER),
     )
 
-    return outer_body(layout) - [electronics_bay, holder_bay, back_opening, usb_window, usb_recess]
+    return outer_body(layout) - [electronics_bay, holder_bay, back_opening, usb_opening]
 
 
 def chamfered_rectangle(center_y: float, center_z: float, width: float, height: float, chamfer: float):
@@ -96,7 +96,9 @@ def retention_features(layout: Layout):
     z0 = layout.floor_top
     sink = 0.01  # overlap into the floor/walls so every feature fuses
 
-    features = [block(layout.uec3_front_pad, "uec3_front_pad"), block(layout.uec3_module_pad, "uec3_module_pad")]
+    pad = layout.uec3_front_pad
+    peg_reliefs = [z_cylinder(x, y, pad.z1 - PEG_RELIEF[1], pad.z1 + 1.0, PEG_RELIEF[0]) for x, y in layout.usb_pegs]
+    features = [block(pad, "uec3_front_pad") - peg_reliefs, block(layout.uec3_module_pad, "uec3_module_pad")]
     features += [block(rail, "uec3_side_rail") for rail in layout.uec3_side_rails]
 
     features += [z_cylinder(x, y, z0 - sink, layout.gy521_post_top, r.post_diameter) for x, y in layout.gy521_holes]
@@ -139,12 +141,12 @@ def retention_cuts(layout: Layout):
         for x, y in layout.lid_bosses
     ]
     # room for the lid's screw pads (also lowers the bulkhead locally)
-    # reach past the bulkhead's rear face so no sliver of it is left behind the pocket
-    pad_pocket = 2 * (layout.lid_bosses[0][0] - layout.bulkhead_rear_x + 0.5)
-    cuts += [
-        z_cylinder(x, y, layout.boss_top, layout.envelope.height + 1.0, max(pad_pocket, r.lid_pad_diameter + 2 * r.fit))
-        for x, y in layout.lid_bosses
-    ]
+    # a round-fronted slot running straight out through the bulkhead: no sliver, no knife edge
+    pocket_radius = r.lid_pad_diameter / 2 + r.fit
+    for x, y in layout.lid_bosses:
+        run = x - (layout.bulkhead_rear_x - 0.5)
+        outline = bd.Pos(x, y) * bd.Circle(pocket_radius) + bd.Pos(x - run / 2, y) * bd.Rectangle(run, 2 * pocket_radius)
+        cuts.append(bd.Pos(0, 0, layout.boss_top) * bd.extrude(outline, layout.envelope.height + 1.0 - layout.boss_top))
     cuts.append(block(layout.wire_notch, "wire_notch"))
     cuts += [block(slot, "hook_slot") for slot in layout.hook_slots]
     return cuts

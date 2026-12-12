@@ -26,10 +26,10 @@ def test_listing_parts_pass_every_layout_rule():
 
 
 def test_listing_envelope():
-    # prototype gave 139.14 with a 0.2 mm USB gap; the printable 0.8 mm port wall moved the
-    # board to 0.1 mm: 2 + 0.1 + 24 + 5 + 15 + 1 + 15.24 + 1 + 2.4 + 0.3 + 68 + 3 + 2
+    # wall 2 + gap 0.1 + µEC3 24.6 (photo-measured) + antenna 5 + keep-out 15 + 1 + perfboard 15.24
+    # + 1 + bulkhead 2.4 + 0.3 + holder 68 + lead gap 3 + wall 2
     layout = compute_layout(LISTING_PARTS, DEFAULT_RULES)
-    assert layout.envelope.length == pytest.approx(139.04, abs=0.01)
+    assert layout.envelope.length == pytest.approx(139.64, abs=0.01)
     assert layout.envelope.width == pytest.approx(55.6, abs=0.01)
     assert layout.envelope.height == pytest.approx(24.0)
 
@@ -51,7 +51,7 @@ def test_front_exit_leads_drop_the_wire_channel_and_lead_gap():
     layout = compute_layout(front, DEFAULT_RULES)
     assert layout.violations == []
     assert layout.envelope.width == pytest.approx(52.6, abs=0.01)
-    assert layout.envelope.length == pytest.approx(136.34, abs=0.01)
+    assert layout.envelope.length == pytest.approx(136.94, abs=0.01)
 
 
 def test_a_gy521_reaching_past_the_antenna_root_is_metal_in_the_keepout():
@@ -70,10 +70,10 @@ def test_usb_c_port_height_follows_the_header_pin_stack():
     # floor 2.0 + pins 8.5 + solder room 1.5 + PCB 1.6 + half the 3.26 mm receptacle
     layout = compute_layout(LISTING_PARTS, DEFAULT_RULES)
     assert layout.usb_center[1] == pytest.approx(15.23, abs=0.01)
-    # trimmed pins: the antenna's 5 mm floor clearance now sets the PCB height,
-    # floor 2.0 + max(5.5 + 1.5, 5.0 + 3.2 module) + 1.6 + 1.63
+    # trimmed pins: floor 2.0 + max(5.5 + 1.5 pins, 5.0 + 0.8 antenna PCB, 3.2 + 1.0 shield) + 1.6 + 1.63
+    # (the datasheet's antenna area is the bare 0.8 mm module PCB, not the 3.2 mm shield height)
     trimmed = replace(LISTING_PARTS, uec3=replace(LISTING_PARTS.uec3, pins_below_pcb=5.5))
-    assert compute_layout(trimmed, DEFAULT_RULES).usb_center[1] == pytest.approx(13.43, abs=0.01)
+    assert compute_layout(trimmed, DEFAULT_RULES).usb_center[1] == pytest.approx(12.23, abs=0.01)
 
 
 @pytest.mark.parametrize(("direction", "post_top"), [("down", 12.0), ("up", 5.0)])
@@ -124,10 +124,9 @@ def test_wire_notch_leaves_a_printable_boss_wall_around_the_pilot():
     assert layout.wire_notch.y0 - (boss_y + DEFAULT_RULES.pilot_diameter / 2) >= 0.8
 
 
-def test_lid_button_and_led_keep_their_metal_out_of_the_antenna_keepout():
+def test_lid_button_keeps_its_metal_out_of_the_antenna_keepout():
     layout = compute_layout(LISTING_PARTS, DEFAULT_RULES)
     assert not layout.button_socket.intersects(layout.keepout)
-    assert not layout.led_tube.intersects(layout.keepout)
     assert layout.button_socket.y0 >= -layout.inner_width / 2 + DEFAULT_RULES.fit  # lid drops in past the wall
 
 
@@ -169,3 +168,27 @@ def test_recessed_button_is_proud_of_its_well_but_not_of_the_lid():
     well_floor = layout.envelope.height - DEFAULT_RULES.button_well[1]
     assert layout.plunger_top - well_floor == pytest.approx(1.0)
     assert layout.plunger_top - layout.envelope.height <= 0.25  # hard to press by accident
+
+
+def test_usb_c_opening_follows_the_receptacle_which_is_off_the_board_centreline():
+    # vendor photo: the port sits 1.05 mm toward the 3v3 pin column (+Y)
+    layout = compute_layout(LISTING_PARTS, DEFAULT_RULES)
+    assert layout.usb_center[0] == pytest.approx(layout.uec3_center_y + 1.05)
+    assert layout.usb_receptacle.center[1] == pytest.approx(layout.usb_center[0])
+
+
+def test_status_light_port_sits_over_the_onboard_leds():
+    # GPIO6 is not on a header pin, so the lid shows the µEC3's own LEDs:
+    # photo-measured 16.6-16.7 mm back from the USB-C edge, 2.8 and 5.1 mm toward +Y
+    layout = compute_layout(LISTING_PARTS, DEFAULT_RULES)
+    port_x, port_y = layout.light_port_xy
+    assert port_x == pytest.approx(layout.uec3_pcb.x1 - 16.65, abs=0.01)
+    assert port_y == pytest.approx(layout.uec3_center_y + 3.95, abs=0.01)
+    assert layout.light_shroud.z0 >= layout.uec3_pcb.z1 + 1.5  # above the 1.2 mm parts around the LEDs
+    assert layout.light_shroud.distance_to(layout.antenna) >= 5.0
+
+
+def test_tall_onboard_buttons_fit_under_the_lid():
+    layout = compute_layout(LISTING_PARTS, DEFAULT_RULES)
+    button_top = layout.uec3_pcb.z1 + 6.0  # assumed worst-case tall SMD tactile switch
+    assert layout.lid_underside - button_top >= 1.0
