@@ -9,7 +9,7 @@ Three printed parts, all driven by one kernel-free layout module (`src/layout.py
 | Button plunger | `out/plunger.step`, `out/plunger.stl` | flange down |
 | Assembly with stand-ins | `out/sensor_node_assembly.step` | reference only |
 
-Envelope 139.6 × 55.6 × 24 mm: a 24 mm electronics head and a 20.5 mm battery section. The µEC3 is modelled
+Envelope 139.6 × 55.6 × 24 mm: a 24 mm electronics section and a 20.5 mm battery section. The µEC3 is modelled
 from the vendor photos (27.9 × 24.6 mm, off-centre USB-C; see `docs/research/enclosure-refs/uec3_measured.md`). Frame = **Body Frame**: +X out of the **Front** (USB-C), +Y left, +Z up.
 Decisions: ADR-0001 (power), ADR-0003 (µEC3 pocket, **Antenna Keep-out**); spec #14, tickets #15–#18.
 
@@ -74,4 +74,4 @@ PLA, 0.4 mm nozzle, 0.2 mm layers, 3 walls, 20 % gyroid. All fits are 0.3 mm per
 
 - Every size is a listing or datasheet value until measured. The checks prove the design is consistent, not that it fits your parts.
 - GPIO6 (status LED) is not broken out on the µEC3, so the lid shows the onboard LEDs through a light port instead of carrying a 5 mm LED.
-- RF performance is accepted by the 5-minute 50 Hz rate log, not by these checks.
+- RF performance will be accepted only after a physical 5-minute 50 Hz rate log; these checks prove geometry only.

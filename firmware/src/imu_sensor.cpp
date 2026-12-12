@@ -4,6 +4,7 @@
 #include <Wire.h>
 
 #include "mpu6050_parser.h"
+#include "mpu6050_identity.h"
 
 namespace project_ray {
 
@@ -19,7 +20,6 @@ constexpr uint8_t kRegAccelXoutH = 0x3B;
 constexpr uint8_t kRegPwrMgmt1 = 0x6B;
 constexpr uint8_t kRegWhoAmI = 0x75;
 
-constexpr uint8_t kExpectedWhoAmI = 0x68;
 constexpr uint8_t kPwrMgmt1ClkSelPllX = 0x01;
 constexpr uint8_t kConfigDlpfCfg3 = 0x03;        // 42 Hz gyro / 44 Hz accel BW, Fs=1 kHz
 constexpr uint8_t kSmplrtDiv200Hz = 0x04;        // 1000 Hz / (1 + 4) = 200 Hz
@@ -85,18 +85,28 @@ bool ImuSensor::begin(uint8_t sda_pin, uint8_t scl_pin, uint8_t i2c_addr) {
     return false;
   }
 
-  uint8_t who_am_i = 0;
-  if (!readRegister(kRegWhoAmI, who_am_i)) {
-    // Check 0x69 in case AD0 is floating/pulled high
-    addr_ = 0x69;
+  const uint8_t alternate_addr = (i2c_addr == 0x68) ? 0x69 : 0x68;
+  const uint8_t candidate_addrs[2] = {i2c_addr, alternate_addr};
+  bool identified = false;
+  for (const uint8_t candidate : candidate_addrs) {
+    addr_ = candidate;
+    uint8_t who_am_i = 0;
     if (!readRegister(kRegWhoAmI, who_am_i)) {
-      Serial.printf("I2C: no ACK at 0x68 or 0x69 (SDA=%u, SCL=%u)\n", sda_pin, scl_pin);
-      return false;
+      continue;
     }
-    Serial.printf("I2C: found device at 0x69 (WHO_AM_I=0x%02X)\n", who_am_i);
+    if (!isMpu6050WhoAmI(who_am_i)) {
+      Serial.printf("I2C: unexpected WHO_AM_I=0x%02X at 0x%02X\n",
+                    who_am_i, addr_);
+      continue;
+    }
+    Serial.printf("I2C: found MPU-6050 at 0x%02X (WHO_AM_I=0x%02X)\n",
+                  addr_, who_am_i);
+    identified = true;
+    break;
   }
-  if (who_am_i != kExpectedWhoAmI && who_am_i != 0x75) {
-    Serial.printf("I2C: unexpected WHO_AM_I=0x%02X at 0x%02X\n", who_am_i, addr_);
+  if (!identified) {
+    Serial.printf("I2C: no valid MPU-6050 at 0x%02X or 0x%02X (SDA=%u, SCL=%u)\n",
+                  candidate_addrs[0], candidate_addrs[1], sda_pin, scl_pin);
     return false;
   }
 

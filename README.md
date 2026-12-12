@@ -1,6 +1,6 @@
 ﻿# Project Ray — Motion Sensor Prototype
 
-Battery-powered 6-DOF motion-tracking prototype (**Sensor Node**) streaming live orientation over BLE at 50 Hz to a 1:1 3D **Live Viewer**.
+Battery-powered 6-DOF motion-tracking prototype (**Sensor Node**) designed to stream orientation over BLE at 50 Hz to a 1:1 3D **Live Viewer**. Physical sensor/BLE validation remains pending.
 
 ## Repository Layout
 
