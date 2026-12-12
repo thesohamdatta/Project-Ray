@@ -1,0 +1,4 @@
+state,duration_s,current_mA,bus_voltage_V,power_mW,notes
+Startup Calibration,1.5,,,,Not measured: run the bench procedure in power-budget.md
+BLE Advertising,30,,,,Not measured: run the bench procedure in power-budget.md
+50 Hz Streaming,60,,,,Not measured: run the bench procedure in power-budget.md
