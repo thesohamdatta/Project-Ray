@@ -3,9 +3,9 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 
 import {
   formatDegrees,
-  parseOrientationMessage,
+  parseOrientationPacketJson,
   quaternionToEulerDeg,
-  sampleMockOrientation,
+  generateMockOrientationPacket,
   zupToThreeQuaternion,
 } from "./transform.js";
 
@@ -184,7 +184,7 @@ function connectWebSocket() {
   });
 
   ws.addEventListener("message", (event) => {
-    const pkt = parseOrientationMessage(event.data);
+    const pkt = parseOrientationPacketJson(event.data);
     if (pkt) {
       applyOrientationPacket(pkt);
     }
@@ -235,7 +235,7 @@ renderer.setAnimationLoop(() => {
   timer.update();
   if (isMockMode) {
     const elapsedSec = timer.getElapsed();
-    const pkt = sampleMockOrientation(elapsedSec);
+    const pkt = generateMockOrientationPacket(elapsedSec);
     applyOrientationPacket(pkt);
   }
   controls.update();

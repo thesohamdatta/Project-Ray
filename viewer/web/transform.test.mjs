@@ -4,9 +4,9 @@ import assert from "node:assert/strict";
 import {
   eulerDegToZupQuaternion,
   formatDegrees,
-  parseOrientationMessage,
+  parseOrientationPacketJson,
   quaternionToEulerDeg,
-  sampleMockOrientation,
+  generateMockOrientationPacket,
   zupToThreeQuaternion,
 } from "./transform.js";
 
@@ -104,10 +104,10 @@ test("quaternionToEulerDeg and eulerDegToZupQuaternion round-trip 30 deg roll, p
   }
 });
 
-test("sampleMockOrientation reaches 30 deg roll, pitch, and yaw peaks and stays unit length", () => {
-  const rollPeak = sampleMockOrientation(1.0);
-  const pitchPeak = sampleMockOrientation(3.0);
-  const yawPeak = sampleMockOrientation(5.0);
+test("generateMockOrientationPacket reaches 30 deg roll, pitch, and yaw peaks and stays unit length", () => {
+  const rollPeak = generateMockOrientationPacket(1.0);
+  const pitchPeak = generateMockOrientationPacket(3.0);
+  const yawPeak = generateMockOrientationPacket(5.0);
 
   const rollEuler = quaternionToEulerDeg(rollPeak);
   const pitchEuler = quaternionToEulerDeg(pitchPeak);
@@ -137,15 +137,15 @@ test("formatDegrees formats positive, negative, and near-zero values cleanly", (
   assert.equal(formatDegrees(-0.001), "+0.0°");
 });
 
-test("parseOrientationMessage accepts both w/x/y/z and q0/q1/q2/q3 JSON payloads", () => {
-  const fromWxyz = parseOrientationMessage(
+test("parseOrientationPacketJson accepts both w/x/y/z and q0/q1/q2/q3 JSON payloads", () => {
+  const fromWxyz = parseOrientationPacketJson(
     JSON.stringify({ seq: 10, ts_ms: 200, w: 1, x: 0, y: 0, z: 0, status: 1 }),
   );
   assert.equal(fromWxyz.seq, 10);
   assert.equal(fromWxyz.ts_ms, 200);
   assert.equal(fromWxyz.w, 1);
 
-  const fromQ03 = parseOrientationMessage(
+  const fromQ03 = parseOrientationPacketJson(
     JSON.stringify({ seq: 11, ts_ms: 220, q0: 0.7071, q1: 0.7071, q2: 0, q3: 0, status: 2 }),
   );
   assert.equal(fromQ03.seq, 11);
@@ -153,6 +153,6 @@ test("parseOrientationMessage accepts both w/x/y/z and q0/q1/q2/q3 JSON payloads
   assertClose(fromQ03.x, 0.7071);
   assert.equal(fromQ03.status, 2);
 
-  assert.equal(parseOrientationMessage("not-json"), null);
-  assert.equal(parseOrientationMessage(JSON.stringify({ seq: 1 })), null);
+  assert.equal(parseOrientationPacketJson("not-json"), null);
+  assert.equal(parseOrientationPacketJson(JSON.stringify({ seq: 1 })), null);
 });

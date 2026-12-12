@@ -22,4 +22,4 @@ Show the enclosure in the CAD viewer and the exported STEP file. Mention that th
 
 ## 2:45–3:00 — Limitation and next step
 
-“The software, tests, viewer, and CAD are complete enough for independent evaluation. I could not claim live rate or drift results because the supplied gyro did not produce trustworthy data. With a known-good IMU and confirmed ESP32-C3 library target, the existing pipeline is ready for the final bench capture.”
+“The software, tests, viewer, and CAD are complete enough for independent evaluation. I could not claim live rate or drift results because the supplied gyro did not produce trustworthy data. With a known-good IMU and confirmed ESP32-C3 library target, the existing capture path is ready for the final bench capture.”

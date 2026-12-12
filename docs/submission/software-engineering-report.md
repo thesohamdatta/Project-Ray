@@ -22,7 +22,7 @@ The workflow was: define the packet and domain vocabulary, research the board an
 
 Verified software evidence includes packet serialization/parsing, MPU-6050 sample parsing, calibration/orientation behavior, capture ordering and cleanup, CSV persistence, rate/drop calculations, drift-angle unwrapping, WebSocket payload formatting, and Three.js quaternion transforms. The Live Viewer can be demonstrated in mock mode, and the parametric enclosure has exported STEP/STL artifacts.
 
-The mock bridge produces synthetic 50 Hz orientation packets. It is useful for demonstrating the software pipeline and viewer, but it is not a physical rate or drift result.
+The mock bridge produces synthetic 50 Hz Orientation Packets. It is useful for demonstrating the software capture path and viewer, but it is not a physical rate or drift result.
 
 For a short local mock capture used during preparation, the analyzer reported 379 packets, 0 sequence drops, 10.53 seconds, and 35.89 Hz observed host arrival rate. The configured source cadence is 50 Hz; the lower observed rate is host scheduling behavior in this run and must not be presented as a hardware measurement.
 

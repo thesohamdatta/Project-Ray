@@ -24,4 +24,4 @@ Perform these checks with the board unpowered and battery switch **OFF**:
 2. **Diode Drop (`VBUS` / `5V` to `3V3`):** Measure forward/reverse diode drop across the uEC3 onboard regulator. Confirm whether feeding `3.3 V` into `uEC3 3V3` back-feeds `5V`/`VBUS`.
 3. **Rule:** Never connect USB-C and the 3x AA battery pack simultaneously unless multimeter checks confirm `VBUS` isolation; keep the battery switch **OFF** during USB-C flashing.
 
-> Pins match `firmware/include/config.h` (SDA 8, SCL 9, button 10, LED 6). `wiring-diagram.svg` still shows the earlier GPIO4/5/9 assignment and needs redrawing.
+> Pins match `firmware/include/config.h` (SDA 8, SCL 9, button 10, onboard LED 6). The external lid LED is not assigned to a broken-out GPIO in this revision; add one only after updating the firmware configuration and wiring.
