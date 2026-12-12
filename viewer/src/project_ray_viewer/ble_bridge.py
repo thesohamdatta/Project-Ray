@@ -7,13 +7,15 @@ from pathlib import Path
 import time
 from typing import Any
 
-from project_ray_viewer.capture import CapturedPacket, PacketSink, PacketSource, run_capture
-from project_ray_viewer.csv_logger import CsvPacketLogger
-from project_ray_viewer.packet import (
-    OrientationPacket,
-    quaternion_to_euler_deg,
-    unpack_orientation_packet,
+from project_ray_viewer.capture import (
+    CapturedPacket,
+    PacketSink,
+    PacketSource,
+    make_notification_handler,
+    run_capture,
 )
+from project_ray_viewer.csv_logger import CsvPacketLogger
+from project_ray_viewer.packet import OrientationPacket, quaternion_to_euler_deg
 
 DEFAULT_DEVICE_NAME = "ProjectRay-Node"
 SERVICE_UUID = "4fafc201-1fb5-459e-8fcc-c5c9c331914b"
@@ -72,15 +74,7 @@ async def _produce_ble_packets(
     if device is None:
         raise RuntimeError(f"BLE device {device_name!r} not found")
 
-    loop = asyncio.get_running_loop()
-
-    def on_notify(_sender: Any, data: bytearray) -> None:
-        pc_ts_ns = time.perf_counter_ns()
-        try:
-            pkt = unpack_orientation_packet(bytes(data))
-        except ValueError:
-            return
-        loop.call_soon_threadsafe(queue.put_nowait, CapturedPacket(pc_ts_ns, pkt))
+    on_notify = make_notification_handler(queue)
 
     async with BleakClient(device) as client:
         await client.start_notify(CHAR_UUID, on_notify)
