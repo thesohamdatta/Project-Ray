@@ -62,9 +62,31 @@ void test_parse_burst_applies_body_frame_axis_mapping(void) {
   TEST_ASSERT_FLOAT_WITHIN(1e-4f, -1.0f, sample.gz_dps);
 }
 
+void test_parse_burst_preserves_signed_extreme_values(void) {
+  const uint8_t raw[14] = {
+      0x80, 0x00,  // AX = INT16_MIN
+      0x7F, 0xFF,  // AY = INT16_MAX
+      0x00, 0x00,  // AZ = 0
+      0x00, 0x00,  // TEMP
+      0x80, 0x00,  // GX = INT16_MIN
+      0x7F, 0xFF,  // GY = INT16_MAX
+      0x00, 0x00,  // GZ = 0
+  };
+
+  const project_ray::ImuSample sample =
+      project_ray::parseMpu6050Burst(raw, 0.01f);
+
+  TEST_ASSERT_FLOAT_WITHIN(1e-5f, -2.0f, sample.ax_g);
+  TEST_ASSERT_FLOAT_WITHIN(1e-5f, 32767.0f / 16384.0f, sample.ay_g);
+  TEST_ASSERT_FLOAT_WITHIN(1e-4f, -32768.0f / 131.0f, sample.gx_dps);
+  TEST_ASSERT_FLOAT_WITHIN(1e-4f, 32767.0f / 131.0f, sample.gy_dps);
+  TEST_ASSERT_FLOAT_WITHIN(1e-6f, 0.01f, sample.dt_s);
+}
+
 int main(int argc, char** argv) {
   UNITY_BEGIN();
   RUN_TEST(test_parse_burst_gravity_z_and_negative_gyro);
   RUN_TEST(test_parse_burst_applies_body_frame_axis_mapping);
+  RUN_TEST(test_parse_burst_preserves_signed_extreme_values);
   return UNITY_END();
 }

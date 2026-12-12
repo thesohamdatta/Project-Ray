@@ -30,11 +30,11 @@ inline constexpr float kTiltAlertThresholdDeg = 45.0f;
 inline constexpr int kAxisMapIndex[3] = {0, 1, 2};
 inline constexpr float kAxisMapSign[3] = {1.0f, 1.0f, 1.0f};
 
-// Hardware pinout (uEDesign uEC3 ESP32-C3; verify silkscreen before wiring)
+// Hardware pinout (uEDesign uEC3 ESP32-C3; matched to current breadboard wiring)
 inline constexpr uint8_t kStatusLedPin = 6;
-inline constexpr uint8_t kCalibrateButtonPin = 9;
-inline constexpr uint8_t kI2cSdaPin = 4;
-inline constexpr uint8_t kI2cSclPin = 5;
+inline constexpr uint8_t kCalibrateButtonPin = 10;
+inline constexpr uint8_t kI2cSdaPin = 8;
+inline constexpr uint8_t kI2cSclPin = 9;
 inline constexpr uint8_t kSpareGpioPin = 7;
 
 // BLE GATT UUIDs and timing

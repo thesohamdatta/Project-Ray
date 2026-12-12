@@ -73,10 +73,35 @@ void test_yaw_integration_at_90_deg_per_sec(void) {
   TEST_ASSERT_FLOAT_WITHIN(1.5f, 90.0f, engine.euler().yaw_deg);
 }
 
+void test_calibration_ignores_nonstationary_samples(void) {
+  project_ray::OrientationConfig cfg;
+  cfg.calibration_samples = 3;
+  project_ray::OrientationEngine engine(cfg);
+
+  const project_ray::ImuSample moving{
+      2.0f, 0.0f, 0.0f,  // outside the stationary acceleration gate
+      0.0f, 0.0f, 0.0f, 0.005f};
+  const project_ray::ImuSample still{
+      0.0f, 0.0f, 1.0f,
+      0.0f, 0.0f, 0.0f, 0.005f};
+
+  engine.update(moving);
+  engine.update(moving);
+  TEST_ASSERT_FALSE(engine.isCalibrated());
+
+  engine.update(still);
+  engine.update(still);
+  TEST_ASSERT_FALSE(engine.isCalibrated());
+
+  engine.update(still);
+  TEST_ASSERT_TRUE(engine.isCalibrated());
+}
+
 int main(int argc, char** argv) {
   UNITY_BEGIN();
   RUN_TEST(test_startup_calibration_removes_gyro_bias_and_aligns_gravity);
   RUN_TEST(test_startup_calibration_initializes_tilted_roll);
   RUN_TEST(test_yaw_integration_at_90_deg_per_sec);
+  RUN_TEST(test_calibration_ignores_nonstationary_samples);
   return UNITY_END();
 }

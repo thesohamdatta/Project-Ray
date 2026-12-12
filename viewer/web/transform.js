@@ -88,7 +88,7 @@ export function eulerDegToZupQuaternion(rollDeg, pitchDeg, yawDeg) {
  * Cycles every 8 seconds through 30 deg Roll, 30 deg Pitch, 30 deg Yaw,
  * and a combined multi-axis sweep.
  */
-export function sampleMockOrientation(elapsedSec) {
+export function generateMockOrientationPacket(elapsedSec) {
   const cycleSec = 8.0;
   const t = ((elapsedSec % cycleSec) + cycleSec) % cycleSec;
 
@@ -141,7 +141,7 @@ export function formatDegrees(deg) {
  * Accepts either { w, x, y, z } or { q0, q1, q2, q3 } quaternion fields.
  * Returns null if the payload is malformed or missing finite quaternion components.
  */
-export function parseOrientationMessage(rawData) {
+export function parseOrientationPacketJson(rawData) {
   let data;
   try {
     data = typeof rawData === "string" ? JSON.parse(rawData) : rawData;

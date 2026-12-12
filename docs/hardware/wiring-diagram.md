@@ -1,25 +1,56 @@
-# Wiring Diagram & Back-Feed Safety Verification
+# Sensor Node Wiring & Back-Feed Safety Verification
 
-Vector schematic: [wiring-diagram.svg](file:///C:/Users/SIDDHESHWAR%20PATIL/Desktop/Soham/Project%20Ray/docs/hardware/wiring-diagram.svg)
+Vector schematic: [wiring-diagram.svg](wiring-diagram.svg)
 
-## Pin-by-Pin Connections
+The SVG is the exported image for the complete issue #6 topology. The wiring
+is a design record; the continuity, diode, and powered bring-up checks below
+remain **Not run** in this workspace because physical hardware is unavailable.
+
+## Power rail
 
 | From | Signal | To | Notes |
-| :--- | :--- | :--- | :--- |
-| `3x AA Holder (+)` | `VBAT_SW` | `1N5819` Anode | Built-in slide switch in series |
-| `1N5819` Cathode | `VIN` | `MCP1825S-3302E` Pin 1 | Reverse-polarity protection (~0.33 V drop) |
-| `3x AA Holder (-)` | `GND` | Common `GND` bus | Star ground for LDO, uEC3, GY-521, button |
-| `MCP1825S-3302E` Pin 3 | `3V3` | `uEC3 3V3` & `GY-521 VCC` | `>= 1 uF` ceramic `Cin` and `Cout` near LDO |
-| `uEC3 GPIO4` | `I2C SDA` | `GY-521 SDA` | 400 kHz Fast-Mode I2C |
-| `uEC3 GPIO5` | `I2C SCL` | `GY-521 SCL` | 9-clock SCL recovery at boot |
-| `uEC3 GPIO6` | `LED` | `330 Ω` -> `5 mm LED` -> `GND` | Calibrating / Advertising / Streaming state |
-| `uEC3 GPIO9` | `BTN` | Tactile button -> `GND` | Internal `INPUT_PULLUP`; triggers Startup Calibration |
-| `uEC3 GPIO7` | `SPARE` | Spare 2.54 mm header pin | Reserved for live-defence requirement change |
+| --- | --- | --- | --- |
+| `3x AA holder (+)` | `VBAT_SW` | Built-in holder switch | Switch must be in series with the positive lead |
+| Switch output | `SW_OUT` | INA219 `VIN+` | High-side bench-current insertion point |
+| INA219 `VIN-` | `VBAT_SENSE` | `1N5819` anode | Remove/bypass INA219 only after the bench run |
+| `1N5819` cathode | `VIN_PROTECTED` | MCP1825S-3302E pin 1 `VIN` | Series reverse-polarity protection |
+| MCP1825S-3302E pin 3 | `3V3` | uEC3 `3V3`, MPU-6050 `VCC` | `Cout >= 1 uF` ceramic to GND near the pin |
+| `3x AA holder (-)` | `GND` | Common ground bus | LDO pin 2, INA219, uEC3, MPU-6050, and button return |
+| MCP1825S-3302E pin 1 | `VIN` | `Cin >= 1 uF` ceramic to GND | Place close to the LDO |
 
-## Multimeter Back-Feed Check (Before Connecting Battery + USB-C)
+The `1N5819` cathode stripe faces the MCP1825S-3302E `VIN` side. The INA219
+is a temporary high-side series meter for the procedure in
+[power-budget.md](power-budget.md), not a second power source.
 
-Perform these checks with the board unpowered and battery switch **OFF**:
+## Sensor Node signal wiring
 
-1. **Continuity (`3V3` to `GND`):** Verify no dead short (`> 100 Ω`).
-2. **Diode Drop (`VBUS` / `5V` to `3V3`):** Measure forward/reverse diode drop across the uEC3 onboard regulator. Confirm whether feeding `3.3 V` into `uEC3 3V3` back-feeds `5V`/`VBUS`.
-3. **Rule:** Never connect USB-C and the 3x AA battery pack simultaneously unless multimeter checks confirm `VBUS` isolation; keep the battery switch **OFF** during USB-C flashing.
+| uEC3 pin | Signal | Peripheral | Notes |
+| --- | --- | --- | --- |
+| `3V3` | `3V3` | MPU-6050 `VCC` | Regulated rail from MCP1825S-3302E |
+| `GND` | `GND` | MPU-6050 `GND` | Common ground bus |
+| `GPIO8` | I2C `SDA` | MPU-6050 `SDA` | Firmware `kI2cSdaPin`; 400 kHz |
+| `GPIO9` | I2C `SCL` | MPU-6050 `SCL` | Firmware `kI2cSclPin`; SCL recovery at boot |
+| `GPIO10` | `BTN` | Tactile button to `GND` | Firmware `kCalibrateButtonPin`; internal pull-up; triggers Startup Calibration |
+| `GPIO6` | Status LED | uEC3 onboard LED | Firmware `kStatusLedPin`; not an external LED connection |
+| `GPIO7` | Spare | 2.54 mm header | Reserved, not part of the power rail |
+
+The MPU-6050/GY-521's onboard I2C pull-ups are tied to its supply. Do not add
+a second pull-up rail without checking the resulting voltage and resistance.
+
+## USB-C and back-feed checks
+
+Perform these checks with the board unpowered, the battery switch **OFF**, and
+USB-C disconnected. Record the meter, range, and observed value in the bench
+notes. The status is intentionally left open until a person performs them.
+
+| Check | Procedure | Pass condition | Status |
+| --- | --- | --- | --- |
+| Continuity: `3V3` to `GND` | Resistance/continuity mode across the uEC3 rails | No dead short; record the observed resistance | Not run |
+| `3V3` to `5V` | Diode/ohms check in both polarities | No unexpected low-resistance path; record both directions | Not run |
+| `3V3` to `VBUS` | Diode/ohms check in both polarities | No unexpected low-resistance path; record both directions | Not run |
+| Powered isolation | With battery rail active, USB-C absent, check `5V`/`VBUS`; then power USB-C with battery OFF | No battery-to-USB back-feed; record the observed voltages | Not run |
+
+Do not connect USB-C and the 3x AA pack simultaneously until these checks have
+been completed and show isolation. Keep the battery switch OFF while flashing
+over USB-C. A continuity or diode symbol in the SVG is not evidence that the
+physical check passed.
