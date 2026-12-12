@@ -1,6 +1,6 @@
 # QWR Technical Test — Motion Sensor over Bluetooth: Primary-Source Technical Research
 
-**Context:** Research synthesis for the QWR Interactive Solutions Pvt. Ltd. prototype engineering test ([`test.md`](file:///C:/Users/SIDDHESHWAR%20PATIL/Desktop/Soham/Project%20Ray/test.md)) using the provided 22-item hardware kit ([`kit.md`](file:///C:/Users/SIDDHESHWAR%20PATIL/Desktop/Soham/Project%20Ray/kit.md)).
+**Context:** Research synthesis for the QWR Interactive Solutions Pvt. Ltd. prototype engineering test ([`test.md`](../../test.md)) using the provided 22-item hardware kit ([`kit.md`](../../kit.md)).
 
 > **Verification Policy:** Every technical claim below is anchored to primary manufacturer datasheets, official documentation, or peer-reviewed/foundational papers. Where a local vendor module or generic kit item lacks an official schematic or mechanical drawing, it is explicitly marked **`[Needs physical measurement / unverified]`** and must be measured with calipers/multimeter before finalizing PCB/perfboard wiring or CAD.
 

@@ -12,7 +12,7 @@ The `jarzebski/Arduino-MPU6050` library is installed and verified on both ESP32-
 
 ## Environment and hardware
 
-- OS/workspace: Windows, repo at `C:\Users\SIDDHESHWAR PATIL\Desktop\Soham\Project Ray`.
+- OS/workspace: Windows, repo root is the `Project Ray` folder (path omitted).
 - PlatformIO is **not on PATH**. Use:
   `& "$env:USERPROFILE\.platformio\penv\Scripts\pio.exe" ...`
 - Bench board: Arduino Nano clone, ATmega328P, CH340 USB (`USB VID:PID=1A86:7523`), seen as **COM7** (re-detect before future uploads).
